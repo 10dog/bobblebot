@@ -23,3 +23,10 @@ Turn-based robot table football. Plain ES modules, zero build step, zero runtime
 - Keep one camera tilt (`K` in `src/bots.js`) shared across all rendering.
 - Hitboxes in `src/rules.js` must match what is drawn in `src/stage.js`.
 - Run `npm test` after any change to `src/rules.js` or `src/bot.js`.
+
+## Screenshots & Visual Verification (Strict)
+
+- Do not take screenshots for physics, rules, or AI changes (`src/rules.js`, `src/bot.js`) — verify those with `npm test` and logs.
+- Only take screenshots when verifying visual or layout changes (`src/stage.js`, `src/bots.js`, `src/game.js`, `style.css`), and only after finishing the change (not after every small edit).
+- Keep screenshots small (`~600px` wide max). Never capture or inspect full-resolution full-page screenshots — resize down or crop tightly to the specific region being checked (e.g., one corner bumper or the HUD bar) before inspecting.
+- Batch visual checks into 1–2 targeted captures instead of taking multiple redundant shots.
