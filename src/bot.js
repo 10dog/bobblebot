@@ -1,5 +1,5 @@
 // The computer player. It tries out moves with the real rules and keeps the best.
-import { AX, GOAL_W, POWERS } from './rules.js';
+import { TUNE, AX, GOAL_W, POWERS } from './rules.js';
 
 export const BOTS = {
   easy: { name: 'Easy', tries: 10, miss: .3, check: 1 },
@@ -62,11 +62,41 @@ export function think(m, team, level) {
   return best[1].map(([x, y]) => [x + R(L.miss), y + R(L.miss)]);
 }
 
+// think() without freezing the page. Falls back to thinking right here if there are no workers, or ours breaks.
+let worker = null, asked = 0;
+const waiting = new Map();
+function broken() { worker?.terminate(); worker = false; for (const w of waiting.values()) w.here(); waiting.clear(); }
+function hire() {
+  if (worker !== null) return worker;
+  if (typeof Worker === 'undefined') return worker = false;
+  try {
+    worker = new Worker(new URL('./bot-worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data: { id, plan } }) => { waiting.get(id)?.done(plan); waiting.delete(id); };
+    worker.onerror = worker.onmessageerror = broken;
+  } catch { worker = false; }
+  return worker;
+}
+export function thinkAsync(m, team, level) {
+  const match = m.clone();
+  return new Promise((done, fail) => {
+    const here = () => { try { done(think(match, team, level)); } catch (e) { fail(e); } }, w = hire(); if (!w) return here();
+    const id = ++asked; waiting.set(id, { done, here });
+    try { w.postMessage({ id, match, team, level, tune: TUNE }); } catch { broken(); }
+  });
+}
+
+// Move Player: if one of theirs is on the ball near our goal, send them away. Otherwise bring our furthest player back into it.
+function whoToMove(m, team, us) {
+  const own = m.home[team], b = m.ball, far = q => Math.hypot(q.x - b.x, q.y - b.y);
+  const threat = m.bobbles.filter(q => q.team !== team && q.x * own > 60).sort((p, q) => far(p) - far(q))[0];
+  return b.x * own > 60 && threat && far(threat) < 170 ? threat : us[us.length - 1];
+}
+
 export function botUse(m, team) {
   const k = m.hand[team]; if (!k) return null;
   const own = m.home[team], b = m.ball, us = m.bobbles.filter(q => q.team === team).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y)), danger = b.x * own;
   if ((k === 'moveball' || k === 'swap') && danger < 60) return null;
-  if (POWERS[k].use === 'bobble') return m.use(team, { i: us[k === 'moveplayer' ? 3 : 0].i }) ? k : null;
+  if (POWERS[k].use === 'bobble') { const q = k === 'moveplayer' ? whoToMove(m, team, us) : us[0]; return m.use(team, { i: q.i, team: q.team }) ? k : null; }
   if (POWERS[k].use === 'now') return m.use(team) ? k : null;
   const guard = k === 'goo' || k === 'block', gx = (guard ? own : -own) * AX;
   for (let n = 0; n < 30; n++) {

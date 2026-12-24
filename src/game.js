@@ -1,6 +1,6 @@
 // Screens, aiming, power-up controls, and the main render/simulation loop.
 import { TUNE, AX, AY, GOAL_W, DEEP, BOX_Y, STEP, MODES, FORMATIONS, POWERS, CORNERS, clamp, Match } from './rules.js';
-import { BOTS, think, botUse } from './bot.js';
+import { BOTS, thinkAsync, botUse } from './bot.js';
 import { TAU, rnd, K, KZ, build, BOX, paintBot, glow, Noise } from './bots.js';
 import { W, H, rot, flat, P, depth, px, line, shape, oval, ringOf, Stage, drawPiece, drawCrate, bumper, rollBall, drawBall, goalParts } from './stage.js';
 import { DBG, debugReset, debugHit, debugTrail, debugDraw, tunePanel, tuned, $tip } from './debug.js';
@@ -12,7 +12,7 @@ const set = { mode: 'qualifier', foe: 'normal', side: 'spin', turned: null }; tr
 const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch {} }, choose = l => l[Math.floor(Math.random() * l.length)];
 let atk = 0, picking = 0;
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, 'ram'], phase = 'menu', who = 0, plans = [[], []], left = 0, drag = null, sel = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, kick = 0, flash = 0, forms = [], M3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], boxAge = 9, clock = 0;
+let m = null, kinds = [set.side, 'ram'], phase = 'menu', who = 0, plans = [[], []], left = 0, drag = null, sel = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, kick = 0, flash = 0, forms = [], M3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], boxAge = 9, clock = 0, pops = {}, asked = 0;
 const friend = () => set.foe === 'friend', T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; }, turned = () => set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1;
 
 const ICON = { beach: '..#####../.#.#.#.#./#..#.#..#/#..#.#..#/#########/#..#.#..#/#..#.#..#/.#.#.#.#./..#####..', moveball: '....#..../...###.../....#..../.#..#..#./#########/.#..#..#./....#..../...###.../....#....', swap: '..#....../.#######./#########/.#######./..#...#../.#######./#########/.#######./......#..', bumpers: '##.....##/###...###/.#.....#./...###.../...###.../...###.../.#.....#./###...###/##.....##', boost: '#...#..../.#...#.../..#...#../...#...#./....#...#/...#...#./..#...#../.#...#.../#...#....', goo: '....#..../...###.../...###.../..#####../.#######./.#.#####./.#..####./..#####../...###...', ramp: '........#/.......##/......###/.....####/....#####/...######/..#######/.########/#########', block: '#########/#..#....#/#########/#....#..#/#########/#....#..#/#########/#..#....#/#########', bighead: '.#######./#########/##..#..##/##..#..##/#########/#########/.#######./...###.../..#####..', ghost: '..#####../.#######./##..#..##/##..#..##/#########/#########/#########/#########/#.##.##.#', moveplayer: '...###.../...###.../....#..../..#####../.#.###.#./....#..../...#.#.../..#...#../.##...##.' };
@@ -21,11 +21,11 @@ function face(c, k) { c.width = c.height = BOX; const d = document.createElement
 
 function puff(x, y, z, c, n, up = 120) { if (calm) n /= 3; for (let i = 0; i < n; i++) bits.push({ x, y, z, vx: rnd(-130, 130), vy: rnd(-130, 130), vz: rnd(30, up), c: Array.isArray(c) ? choose(c) : c, t: rnd(.3, .8) }); }
 function wave(x, y, w) { const [a, b] = P(x, y); waves.unshift([a, b, 0, w]); waves.length = Math.min(6, waves.length); }
-const look = b => looks[m.all.indexOf(b)], twirl = (b, v) => { const l = look(b); if (l && !b.ball) { l.w += clamp(v, -16, 16); l.lean = Math.min(.35, l.lean + .1); } }, SPARK = ['#ebede9', '#e8c170', '#de9e41'];
+const look = b => looks[m.all.indexOf(b)], twirl = (b, v, p = .3) => { const l = look(b); if (l && !b.ball) { l.w += clamp(v, -16, 16); l.lean = Math.min(.45, l.lean + .06 + p * .28); } }, SPARK = ['#ebede9', '#e8c170', '#de9e41'];
 const HEAR = {
-  knock: d => { if (d.hit < 25) return; const p = Math.min(1, d.hit / 420); if (d.ball) { snd.thud(.25 + p * .7); snd.hiss(700, 1, .2 * p, .06); if (d.hit > 90) look(d.a).arm = 1; } else { snd.clang(.15 + p * .7); puff(d.x, d.y, 12, SPARK, 3 + p * 12); twirl(d.a, rnd(-9, 9) * p); twirl(d.b, rnd(-14, 14) * p); if (d.hit > 260) { wave(d.x, d.y, p * .7); kick = 2; } } shake = Math.max(shake, p * 5); },
-  wall: d => { if (d.hit > 60) { snd.thud(Math.min(.5, d.hit / 700)); twirl(d.b, rnd(-5, 5)); } },
-  bumper: d => { snd.tone(520, 900, .2, .14, 'square'); snd.clang(.4); puff(d.x, d.y, 10, SPARK, 10); wave(d.x, d.y, .6); twirl(d.b, rnd(-14, 14)); },
+  knock: d => { if (d.hit < 25) return; const p = Math.min(1, d.hit / 420); if (d.ball) { snd.thud(.25 + p * .7); snd.hiss(700, 1, .2 * p, .06); if (d.hit > 90) { look(d.a).arm = 1; look(d.a).lean = Math.min(.45, look(d.a).lean + p * .12); } } else { snd.clang(.15 + p * .7); puff(d.x, d.y, 12, SPARK, 3 + p * 12); twirl(d.a, rnd(-9, 9) * p, p); twirl(d.b, rnd(-14, 14) * p, p); if (d.hit > 260) { wave(d.x, d.y, p * .7); kick = 2; } } shake = Math.max(shake, p * 5); },
+  wall: d => { if (d.hit > 60) { snd.thud(Math.min(.5, d.hit / 700)); twirl(d.b, rnd(-5, 5), Math.min(1, d.hit / 600)); } },
+  bumper: d => { pops[d.corner] = clock; snd.tone(520, 900, .2, .14, 'square'); snd.clang(.4); puff(d.x, d.y, 10, SPARK, 10); wave(d.x, d.y, .6); twirl(d.b, rnd(-14, 14), .8); },
   boost: b => { snd.tone(200, 900, .25, .3, 'sawtooth'); puff(b.x, b.y, 4, '#e8c170', 12); },
   goo: b => { snd.tone(180, 60, .5, .25); puff(b.x, b.y, 4, ['#a8ca58', '#468232'], 10); },
   ramp: () => snd.tone(140, 420, .4, .3),
@@ -36,7 +36,7 @@ function shout(t, team, small) { const s = document.createElement('span'), o = $
 
 function start() { save(); kinds = [set.side, choose(Object.keys(SIDES).filter(k => k !== set.side))]; atk = Math.random() < .5 ? 0 : 1; m = new Match(set.mode, Math.random() * 2 ** 32); listen(); m.kickoff('zone', 'zone'); fresh(); $('#board').style.cssText = `--a:${T(0).c};--b:${T(1).c}`; face($('#f0'), kinds[0]); face($('#f1'), kinds[1]); pickForms(0); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
-function fresh() { bits = []; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tum: 0 })); stage.wipe(); }
+function fresh() { bits = []; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0 })); stage.wipe(); }
 const label = t => friend() ? `Player ${t + 1}` : t ? BOTS[set.foe].name + ' bot' : 'You';
 
 function pickForms(t) {
@@ -55,7 +55,11 @@ function aim(t) { who = t; phase = 'plan'; left = TUNE.planTime; placing = false
 function lock() {
   if (phase !== 'plan') return; placing = false; drag = sel = spot = null; snd.tone(300, 600, .2, .1, 'square');
   if (friend() && !who) { phase = 'pass'; hud(); menu(`<h2>Player 2 to aim</h2><p>Player 1’s arrows are hidden. Hand over, then start the clock.</p><button class="main" id="ready">Start</button>`); $('#ready').onclick = () => { close(); aim(1); }; return; }
-  phase = 'think'; hud(); setTimeout(() => { if (phase !== 'think') return; if (!friend()) plans[1] = foePlan || think(m, 1, set.foe); phase = 'show'; later(REVEAL, () => { m.launch(plans); phase = 'play'; acc = 0; snd.tone(90, 240, .5, .3, 'sawtooth'); }); }, 30);
+  phase = 'think'; hud(); const mine = ++asked;
+  setTimeout(async () => {
+    const plan = friend() ? null : foePlan || await thinkAsync(m, 1, set.foe); if (phase !== 'think' || mine !== asked) return; // they left, or started another match
+    if (plan) plans[1] = plan; phase = 'show'; later(REVEAL, () => { m.launch(plans); phase = 'play'; acc = 0; snd.tone(90, 240, .5, .3, 'sawtooth'); });
+  }, 30);
 }
 function over() {
   const goal = m.scored, r = m.settle(); phase = 'rest'; hud();
@@ -74,7 +78,7 @@ function title() {
 
 function hud() {
   if (!m) return; const on = phase === 'plan'; [0, 1].forEach(t => $('#s' + t).textContent = m.score[t]); $('#turn').textContent = m.golden ? 'Golden' : `${Math.max(1, m.turn)}/${MODES[m.mode].turns}`; $('#box').textContent = !m.turn ? 'Turns' : m.fresh ? 'New box' : `Box in ${m.untilBox}`;
-  $('#go').disabled = !on; ticks(); const bot = !friend(); [0, 1].forEach(t => { const b = $('#p' + t), k = m.hand[t], p = POWERS[k], mine = t === who && !(t && bot), now = mine && on && p; b.disabled = !now; b.className = 'power' + (p ? ' has' : ''); b.setAttribute('aria-pressed', !!(now && placing)); b.innerHTML = `${icon(k)}<span><b>${p ? now && placing ? p.use === 'bobble' ? 'Tap your robot' : p.aim ? 'Place and turn it' : 'Tap the pitch' : p.name : 'No power-up'}</b><small>${p ? p.text : t && bot ? 'They have nothing' : 'Hit a box to get one'}</small></span>${now && !placing ? '<em>Use (P)</em>' : ''}`; });
+  $('#go').disabled = !on; ticks(); const bot = !friend(); [0, 1].forEach(t => { const b = $('#p' + t), k = m.hand[t], p = POWERS[k], mine = t === who && !(t && bot), now = mine && on && p; b.disabled = !now; b.className = 'power' + (p ? ' has' : ''); b.setAttribute('aria-pressed', !!(now && placing)); b.innerHTML = `${icon(k)}<span><b>${p ? now && placing ? p.use === 'bobble' ? k === 'moveplayer' ? 'Tap any robot' : 'Tap your robot' : p.aim ? 'Place and turn it' : 'Tap the pitch' : p.name : 'No power-up'}</b><small>${p ? p.text : t && bot ? 'They have nothing' : 'Hit a box to get one'}</small></span>${now && !placing ? '<em>Use (P)</em>' : ''}`; });
 }
 function ticks() { const n = phase === 'plan' ? Math.ceil(left) : 0; $('#clock').textContent = phase === 'plan' ? Math.max(0, n) : ''; $('#ticks').className = n <= 5 ? 'low' : ''; [...$('#ticks').children].forEach((e, i) => e.className = i < n ? 'on' : ''); }
 $('#ticks').innerHTML = '<i></i>'.repeat(15);
@@ -85,23 +89,41 @@ $('#go').onclick = () => { snd.wake(); lock(); }; $('#mute').onclick = () => { s
 let wasTurned = turned(); addEventListener('resize', () => { if (turned() !== wasTurned) { wasTurned = turned(); if (phase === 'form') pickForms(picking); } });
 addEventListener('keydown', e => { if (/BUTTON|SUMMARY|SELECT/.test(e.target.tagName)) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); snd.wake(); lock(); } if (e.key === 'p' || e.key === 'P') usePower(); if (e.key === 'd' || e.key === 'D') debugFlip(); if (DBG.on && (e.key === 'r' || e.key === 'R')) again(); if (e.key === 'Escape') { placing = false; sel = spot = null; if (phase === 'plan') hud(); } });
 
-const near = (x, y) => { let best = null, d = Math.max(30, 24 / stage.scale); for (const b of m.bobbles) { const q = Math.hypot(b.x - x, b.y - y); if (b.team === who && q < d) { d = q; best = b; } } return best; };
+const near = (e, any) => {
+  const [gx, gy] = stage.world(e), [bx, by] = stage.world(e, 10);
+  let best = null, d = Math.max(38, (e.pointerType === 'mouse' ? 30 : 42) / stage.scale);
+  for (const b of m.bobbles) { const q = Math.min(Math.hypot(b.x - gx, b.y - gy), Math.hypot(b.x - bx, b.y - by)); if ((any || b.team === who) && q < d) { d = q; best = b; } }
+  return best;
+};
+const setAim = (b, e, direct, ox, oy) => {
+  const [x, y] = stage.world(e);
+  let dx = x - ox, dy = y - oy;
+  if (direct) {
+    const k = m.ball, lift = k.r * KZ, [ux, uy] = stage.world(e, lift), over = clamp(2.5 - Math.hypot(ux - k.x, uy - k.y) / k.r * 1.5, 0, 1), [ax, ay] = stage.world(e, lift * over);
+    dx = ax - b.x; dy = ay - b.y;
+    const far = Math.hypot(dx, dy) || 1, n = Math.max(0, far - 8) / far; dx *= n; dy *= n;
+  }
+  dx /= LONG; dy /= LONG; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+  plans[who][b.i] = l < .03 ? undefined : [dx, dy];
+};
 canvas.onpointerdown = e => { snd.wake(); if (phase !== 'plan' || drag) return; const [x, y] = stage.world(e), k = m.hand[who]; canvas.setPointerCapture(e.pointerId);
   if (DBG.move) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
-  if (placing) { if (POWERS[k].use === 'bobble') { const b = near(x, y); if (b && m.use(who, { i: b.i })) spent(k); } else spot = { x, y, a: who ? Math.PI : 0, down: true }; return; }
-  const on = near(...stage.world(e, 5)), b = on || sel; if (!b) return; if (b !== sel) snd.tone(400, 500, .12, .06, 'square'); sel = b; drag = { b, x, y, id: e.pointerId, moved: false, direct: !!on || e.pointerType === 'mouse' }; };
+  if (placing) { if (POWERS[k].use === 'bobble') { const b = near(e, k === 'moveplayer'); if (b && m.use(who, { i: b.i, team: b.team })) spent(k); } else spot = { x, y, a: who ? Math.PI : 0, down: true }; return; }
+  const on = near(e), b = on || sel; if (!b) return; if (b !== sel) snd.tone(400, 500, .12, .06, 'square'); sel = b;
+  const tapAim = !on && e.pointerType === 'mouse';
+  drag = { b, x, y, id: e.pointerId, moved: tapAim, direct: !!on || e.pointerType === 'mouse', on: !!on };
+  if (tapAim) setAim(b, e, true, x, y); };
 canvas.onpointermove = e => { if (phase !== 'plan') return; const [x, y] = stage.world(e);
   if (placing) { if (POWERS[m.hand[who]].use !== 'field') return; if (spot?.down) { if (Math.hypot(x - spot.x, y - spot.y) > 14) spot.a = Math.atan2(y - spot.y, x - spot.x); } else if (e.pointerType === 'mouse') spot = { x, y, a: who ? Math.PI : 0 }; return; }
-  if (!drag || e.pointerId !== drag.id) return; if (drag.shift) { drag.b.x = clamp(x, -AX + 30, AX - 30); drag.b.y = clamp(y, -AY + 30, AY - 30); return; } if (Math.hypot(x - drag.x, y - drag.y) > 9) drag.moved = true; if (!drag.moved) return;
-  let dx = x - drag.x, dy = y - drag.y; if (drag.direct) { const [ax, ay] = stage.world(e, m.ball.r * KZ), b = drag.b; dx = ax - b.x; dy = ay - b.y; const far = Math.hypot(dx, dy) || 1, n = Math.max(0, far - b.r - 6) / far; dx *= n; dy *= n; }
-  dx /= LONG; dy /= LONG; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } plans[who][drag.b.i] = l < .07 ? undefined : [dx, dy]; };
-canvas.onpointerup = () => { if (drag?.shift) snap = m.clone(); drag = null; if (phase === 'plan' && placing && spot?.down) { const k = m.hand[who]; if (m.use(who, spot)) spent(k); else { spot = null; snd.tone(160, 100, .4, .2, 'square'); } } };
+  if (!drag || e.pointerId !== drag.id) return; if (drag.shift) { drag.b.x = clamp(x, -AX + 30, AX - 30); drag.b.y = clamp(y, -AY + 30, AY - 30); return; } if (Math.hypot(x - drag.x, y - drag.y) > 4) drag.moved = true; if (!drag.moved) return;
+  setAim(drag.b, e, drag.direct, drag.x, drag.y); };
+canvas.onpointerup = e => { if (drag?.shift) snap = m.clone(); if (drag && !drag.shift && !drag.on && !drag.moved && phase === 'plan') setAim(drag.b, e, true, drag.x, drag.y); drag = null; if (phase === 'plan' && placing && spot?.down) { const k = m.hand[who]; if (m.use(who, spot)) spent(k); else { spot = null; snd.tone(160, 100, .4, .2, 'square'); } } };
 canvas.onpointercancel = () => { drag = spot = null; };
 
 function debugFlip() { DBG.on = !DBG.on; $tip(); if (!DBG.on) { DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { again, shut: debugFlip, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan') return; m.hand[who] = k; if (snap) snap.hand[who] = k; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
 $('#fps').onclick = debugFlip;
 
-function arrow(g, b, [ux, uy], c) { const l = Math.hypot(ux, uy), dx = ux / l, dy = uy / l, a = b.r + 10, n = b.r + LONG * l, q = (s, o) => P(b.x + dx * s - dy * o, b.y + dy * s + dx * o); shape(g, [q(a, -5), q(Math.max(a, n - 12), -5), q(Math.max(a, n - 12), -13), q(n + 6, 0), q(Math.max(a, n - 12), 13), q(Math.max(a, n - 12), 5), q(a, 5)], c); for (let s = a + 6 + clock * 40 % 16; s < n - 14; s += 16) line(g, q(s, -3), q(s, 3), 2, '#ebede9'); }
+function arrow(g, b, [ux, uy], c) { const l = Math.hypot(ux, uy), dx = ux / l, dy = uy / l, a = b.r + 4, n = b.r + 6 + LONG * l, q = (s, o) => P(b.x + dx * s - dy * o, b.y + dy * s + dx * o); shape(g, [q(a, -5), q(Math.max(a, n - 10), -5), q(Math.max(a, n - 10), -13), q(n + 6, 0), q(Math.max(a, n - 10), 13), q(Math.max(a, n - 10), 5), q(a, 5)], c); for (let s = a + 6 + clock * 40 % 16; s < n - 12; s += 16) line(g, q(s, -3), q(s, 3), 2, '#ebede9'); }
 function idle(l, kind, i, still) {
   l.iy = l.ia = l.ix = l.iz = 0; if (calm || !still) return; const t = clock + i * 1.37, wave = Math.sin(t * 2.2);
   l.iz = wave > .3 ? 1 : 0; l.iy = Math.sin(t * .8) * .13;
@@ -113,9 +135,11 @@ function idle(l, kind, i, still) {
 const poses = new Map();
 function pose(kind, l) {
   const yaw = l.yaw + (l.iy || 0) - rot * Math.PI / 2, arm = Math.max(l.arm, l.ia || 0);
-  if (kind === 'spin') { const c = l.c ??= Object.assign(document.createElement('canvas'), { width: BOX, height: BOX }); paintBot(l.g ??= c.getContext('2d'), VOX.spin, { kind, yaw, arm, spin: l.spin, lean: l.lean, prec: l.prec, tum: l.tum }); return c; }
-  const lap = (v, n) => ((Math.round(v / TAU * n) % n) + n) % n, lean = Math.round(l.lean * 12), n = [lap(yaw, 72), Math.round(arm * 14), lean, lean ? lap(l.prec, 8) : 0, lap(l.tum, 20)], key = kind + n + K;
-  let c = poses.get(key); if (!c) { if (poses.size > 1200) poses.clear(); c = document.createElement('canvas'); c.width = c.height = BOX; paintBot(c.getContext('2d'), VOX[kind], { kind, yaw: n[0] / 72 * TAU, arm: n[1] / 14, spin: 0, lean: lean / 12, prec: n[3] / 8 * TAU, tum: n[4] / 20 * TAU }); poses.set(key, c); } return c;
+  // The impact wobble goes round and round; the launch tilt holds one direction on the pitch. Add them into one lean.
+  const way = l.way - rot * Math.PI / 2, tx = l.lean * Math.cos(l.prec) + l.tilt * Math.cos(way), ty = l.lean * Math.sin(l.prec) + l.tilt * Math.sin(way);
+  // The Spinner's three blades look the same every third of a turn, so 8 blade poses are 24 to the lap. Its body is nearly round, so it needs fewer headings.
+  const lap = (v, n) => ((Math.round(v / TAU * n) % n) + n) % n, turns = kind === 'spin' ? 36 : 72, lean = Math.round(Math.hypot(tx, ty) * 16), n = [lap(yaw, turns), kind === 'spin' ? 0 : Math.round(arm * 14), lean, lean ? lap(Math.atan2(ty, tx), 8) : 0, lap(l.tum, 20), kind === 'spin' ? lap(l.spin, 24) % 8 : 0], key = kind + n;
+  let c = poses.get(key); if (!c) { if (poses.size > 1200) poses.delete(poses.keys().next().value); c = document.createElement('canvas'); c.width = c.height = BOX; paintBot(c.getContext('2d'), VOX[kind], { kind, yaw: n[0] / turns * TAU, arm: n[1] / 14, spin: n[5] / 24 * TAU, lean: lean / 16, prec: n[3] / 8 * TAU, tum: n[4] / 20 * TAU }); poses.set(key, c); } return c;
 }
 function robot(g, b, l) {
   const c = pose(kinds[b.team], l);
@@ -134,13 +158,13 @@ function room() {
 function draw() {
   const { top, bottom } = room(); stage.fit(turned(), top, bottom, [T(0), T(1)]);
   const men = !m ? [] : phase === 'form' ? m.bobbles.slice(0, picking ? 8 : 4) : m.bobbles, g = G.over, l = G.light, now = performance.now(); g.clearRect(0, 0, W, H); l.fillStyle = '#000'; l.fillRect(0, 0, W, H); const list = [];
-  for (const [x, y] of CORNERS) list.push([depth(x, y), () => bumper(g, x, y, m?.fx.bumpers)]);
+  for (const [x, y] of CORNERS) list.push([depth(x * AX, y * AY), () => bumper(g, x, y, m?.fx.bumpers, calm ? 9 : clock - (pops[[x, y]] ?? -9))]);
   for (const s of [-1, 1]) { const own = m && m.home[1] === s ? 1 : m ? 0 : s < 0 ? 0 : 1; if (m && m.home[0] === 1) { const c = [[AX, -GOAL_W], [AX + DEEP, -GOAL_W], [AX + DEEP, GOAL_W], [AX, GOAL_W]].map(([x, y]) => P(x * s, y)); g.globalAlpha = .75; shape(g, c, T(own).c, null); g.globalAlpha = 1; } goalParts(s, T(own)).forEach(([d, f]) => list.push([d, () => f(g)])); }
   if (m) {
     for (const y of [-BOX_Y, BOX_Y]) ringOf(g, 0, y, 19, '#ebede9', 2, 16);
     for (const f of m.fields) if (f.kind === 'goo' || f.kind === 'boost') { drawPiece(g, f, now); if (f.kind === 'boost') { const [x, y] = P(f.x, f.y); l.drawImage(glow(50, '#de9e41'), x - 50, y - 50); } } else list.push([depth(f.x, f.y), () => drawPiece(g, f, now)]);
     for (const b of [...men, m.ball]) { oval(g, b.x, b.y, 0, b.r * (b.ball ? 1 : 1.25) * Math.max(.6, 1 - b.z / 300), '#00000070'); if (!b.ball) ringOf(g, b.x, b.y, b.r + 7, T(b.team).c, 2); else if (phase === 'plan') ringOf(g, b.x, b.y, b.r + 2, '#ebede9', 1); }
-    if (phase === 'plan') for (const b of m.bobbles) if (b.team === who) { const hot = sel === b || placing && POWERS[m.hand[who]]?.use === 'bobble'; if (hot) ringOf(g, b.x, b.y, b.r + 11 + Math.sin(now / 120) * 1.5, '#ebede9', 3); }
+    if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = b.team === who && (sel === b || k && POWERS[k].use === 'bobble') || k === 'moveplayer'; if (hot) ringOf(g, b.x, b.y, b.r + 11 + Math.sin(now / 120) * 1.5, '#ebede9', 3); }
     if (phase === 'plan' || phase === 'show') for (const b of m.bobbles) { const p = plans[b.team][b.i]; if (p && Math.hypot(...p) > .04 && (phase === 'show' || b.team === who)) arrow(g, b, p, T(b.team).c); }
     men.forEach((b, i) => list.push([depth(b.x, b.y), () => robot(g, b, looks[i])])); list.push([depth(m.ball.x, m.ball.y), () => drawBall(g, m.ball, M3, m.fx.beach)]); if (m.box) list.push([depth(m.box.x, m.box.y), () => drawCrate(g, l, m.box, now, boxAge)]);
   }
@@ -170,13 +194,17 @@ function tick(dt) {
   clock += dt; boxAge += dt; lights(dt); shake = Math.max(0, shake - dt * 22); kick = Math.max(0, kick - dt * 9); flash = Math.max(0, flash - dt * 1.4); waves = waves.map(([x, y, t, w]) => [x, y, t + dt, w]).filter(w => w[2] < 1.2);
   if (phase === 'plan') { const a = Math.ceil(left); if (!DBG.freeze) left -= dt; if (Math.ceil(left) !== a) { ticks(); if (left < 5) snd.tone(880, 880, .12, .05, 'square'); } if (left <= 0) lock(); }
   const live = () => phase === 'play' || phase === 'rest' && m.scored !== null;
-  if (live()) { acc += dt * DBG.speed; const had = m.box; while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(), [u, v] = flat((m.ball.x - x) / m.ball.r, (m.ball.y - y) / m.ball.r); M3 = rollBall(M3, u, v); if (end && phase === 'play') over(); } if (had && !m.box) hud(); }
+  if (live()) { acc += dt * DBG.speed; const had = m.box; while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(), [u, v] = flat((m.ball.x - x) / m.ball.r, (m.ball.y - y) / m.ball.r); M3 = rollBall(M3, u, v, m.ball.spin * STEP); if (end && phase === 'play') over(); } if (had && !m.box) hud(); }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
   if (m) m.bobbles.forEach((b, i) => {
     const l = looks[i], v = Math.hypot(b.vx, b.vy), p = plans[b.team][b.i], shown = p && (phase === 'show' || phase === 'plan' && b.team === who), to = shown ? Math.atan2(p[1], p[0]) : phase === 'plan' ? Math.atan2(m.ball.y - b.y, m.ball.x - b.x) : null;
     if (to !== null && (phase === 'plan' || phase === 'show')) { const d = Math.atan2(Math.sin(to - l.yaw), Math.cos(to - l.yaw)); l.yaw += d * Math.min(1, dt * 10); l.w = 0; }
-    l.yaw += l.w * dt; l.w *= Math.exp(-2.2 * dt); l.arm = Math.max(0, l.arm - dt * 3); l.spin = (l.spin + dt * (phase === 'play' ? 10 + v * .06 : 4)) % TAU; l.lean = Math.max(0, l.lean * Math.exp(-2.5 * dt)); idle(l, kinds[b.team], i, v < 15 && b.z <= 0 && phase !== 'play'); l.prec += dt * 14; l.tum = b.z > 0 ? l.tum + dt * 7 : 0;
-    if (phase === 'play' && v > 90 && b.z <= 0 && !calm) { const [x, y] = P(b.x, b.y), s = v > 260 ? 2 : 1; for (const o of [-9, 9]) { const [q, r] = flat(-b.vy / v * o, b.vx / v * o); px(G.ground, x + q, y + r * K, s, s, '#2b5226'); } stage.fresh = true; }
+    l.yaw += l.w * dt; l.w *= Math.exp(-2.2 * dt); l.arm = Math.max(0, l.arm - dt * 3); l.spin = (l.spin + dt * (phase === 'play' ? 10 + v * .06 : 4)) % TAU; l.lean = l.lean < .02 ? 0 : l.lean * Math.exp(-2.5 * dt);
+    // Rock back while the arrows show, throw the weight forward off the line, then level out as it slows.
+    if (phase === 'show' && shown) l.way = to; else if (v > 20) l.way = Math.atan2(b.vy, b.vx);
+    const tilt = calm || b.z > 0 ? 0 : phase === 'show' && shown ? -.1 * Math.hypot(...p) : phase === 'play' ? .16 * Math.min(1, v / TUNE.launch) : 0; l.tilt += (tilt - l.tilt) * Math.min(1, dt * 12);
+    idle(l, kinds[b.team], i, v < 15 && b.z <= 0 && phase !== 'play'); l.prec += dt * 14; l.tum = b.z > 0 ? l.tum + dt * 7 : 0;
+    if (phase === 'play' && v > 90 && b.z <= 0 && !calm) { const [x, y] = P(b.x, b.y), s = v > 260 ? 2 : 1; for (const o of [-9, 9]) { const [q, r] = flat(-b.vy / v * o, b.vx / v * o); stage.mark(x + q, y + r * K, s, '#2b5226'); } }
   });
   bits = bits.filter(b => { b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= 420 * dt; return b.t > 0; });
 }

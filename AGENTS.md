@@ -11,7 +11,8 @@ Turn-based robot table football. Plain ES modules, zero build step, zero runtime
 
 - `index.html`, `style.css` — page shell and HUD styles
 - `src/rules.js` — pure game rules and deterministic physics (`TUNE`, `Match`). **No DOM, no rendering, no `Math.random()`.**
-- `src/bot.js` — AI move search using `Match.clone()`
+- `src/bot.js` — AI move search using `Match.clone()`; `think()`/`botUse()` run synchronously (Node tests), `thinkAsync()` uses the worker
+- `src/bot-worker.js` — runs `think()` off the main thread
 - `src/bots.js` — voxel robot models, pixel helpers, WebAudio synthesizer
 - `src/stage.js` — 2D pixel primitives, pitch/goals/bumpers/ball drawing, WebGL2 lighting shader
 - `src/debug.js` — debug overlay (`D` key), hitboxes, forecast, live `TUNE` sliders

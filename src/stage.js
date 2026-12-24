@@ -78,6 +78,7 @@ void main(){ vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y), at = p; p +=
   p = floor(p) + .5; vec3 c = scene(p); if (kick > .5) { vec2 s = vec2(floor(kick), 0.); c.r = scene(p + s).r; c.b = scene(p - s).b; }
   c += glow*vec3(.3,.34,.42)*.4; vec2 e = at/res - .5; o = vec4(c*(1. - dot(e,e)*.7)*dim, 1.); }`;
 
+const INK = {};
 export class Stage {
   constructor(canvas) {
     this.canvas = canvas; const gl = this.gl = canvas.getContext('webgl2', { antialias: false }); if (!gl) throw Error('This game needs WebGL 2.');
@@ -90,10 +91,13 @@ export class Stage {
     const free = ch - top - bottom, u = rot ? AY * 2 + 26 : (AX + DEEP) * 2 + 30, v = rot ? (AX + DEEP) * 2 + 24 : AY * 2 + 20; this.scale = Math.min(cw / u, free / (v * K + 30));
     W = Math.ceil(cw / this.scale); H = Math.ceil(ch / this.scale); CX = Math.round(W / 2); CY = Math.round((top + free / 2) / this.scale + 6); this.canvas.width = W; this.canvas.height = H; for (const g of Object.values(this.g)) { g.canvas.width = W; g.canvas.height = H; g.imageSmoothingEnabled = false; } kept.clear(); this.img = paintGround(teams); this.wipe();
   }
-  wipe() { if (this.img) this.g.ground.putImageData(this.img, 0, 0); this.fresh = true; }
+  wipe() { if (this.img) this.g.ground.putImageData(this.img, 0, 0); this.fresh = true; this.marks = []; }
+  // A tyre mark: a few pixels patched straight into the ground texture, so the whole pitch isn't sent to the GPU again. wipe() clears them.
+  mark(x, y, s, c) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x + s <= W && y + s <= H) this.marks.push([x, y, s, INK[c + s] ??= new Uint8Array(Array(s * s).fill([...hex(c), 255]).flat())]); }
   world(e, up = 0) { const r = this.canvas.getBoundingClientRect(); return back((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height + up); }
   draw(u) {
     const gl = this.gl; gl.viewport(0, 0, W, H); this.names.forEach((n, i) => { if (!i && !this.fresh) return; gl.activeTexture(gl.TEXTURE0 + i); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.g[n].canvas); }); this.fresh = false;
+    if (this.marks.length) { gl.activeTexture(gl.TEXTURE0); for (const [x, y, s, ink] of this.marks) gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, s, s, gl.RGBA, gl.UNSIGNED_BYTE, ink); this.marks = []; }
     gl.uniform2f(this.at('res'), W, H); gl.uniform2f(this.at('off'), ...u.off); gl.uniform1f(this.at('tilt'), K); for (const n of ['kick', 'flash', 'dim', 'time', 'hype']) gl.uniform1f(this.at(n), u[n]); gl.uniform4fv(this.at('wave'), u.wave.flat());
     gl.uniform4fv(this.at('spot'), u.spots.flatMap(([x, y]) => [...P(x, y), 92, .4])); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -105,7 +109,7 @@ export function drawPiece(g, f, now) {
   if (f.kind === 'goo') { oval(g, f.x, f.y, 0, p.r + 2, DARK); oval(g, f.x, f.y, 0, p.r, '#468232'); oval(g, f.x, f.y, 1, p.r - 3, '#a8ca58'); oval(g, f.x - 6, f.y - 5, 2, 8, '#d0da91'); for (const [x, y, r] of [[25, 16, 5], [-26, 13, 4], [12, -26, 4]]) { oval(g, f.x + x, f.y + y, 0, r + 2, DARK); oval(g, f.x + x, f.y + y, 0, r, '#a8ca58'); } return; }
   if (f.kind === 'boost') { oval(g, f.x, f.y, 0, p.r + 3, DARK); oval(g, f.x, f.y, 0, p.r + 1, '#394a50'); oval(g, f.x, f.y, 2, p.r - 2, '#de9e41'); const k = Math.floor(now / 110) % 3; for (let i = 0; i < 3; i++) for (const s of [-1, 1]) line(g, at(f, -16 + i * 11, s * 11, 2), at(f, -6 + i * 11, 0, 2), 3, i === k ? '#ebede9' : '#5a2f1c'); return; }
   if (f.kind === 'ramp') { const h = p.h, A = at(f, -hx, -hy), B = at(f, hx, -hy, h), C = at(f, hx, hy, h), D = at(f, -hx, hy), b = at(f, hx, -hy), c = at(f, hx, hy); [[B, C, c, b], [A, B, b], [D, C, c]].sort((q, r) => Math.max(...q.map(vdepth)) - Math.max(...r.map(vdepth))).forEach(q => shape(g, q, '#577277')); shape(g, [A, B, C, D], '#c7cfcc'); for (const o of [-14, 2]) for (const s of [-1, 1]) line(g, at(f, o, s * 14, (o + hx) / 56 * h), at(f, o + 11, 0, (o + 11 + hx) / 56 * h), 4, '#cf573c'); return; }
-  const z = p.h * .9, q = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]; q.map((a, i) => [a, q[(i + 1) % 4]]).map(([a, b]) => [at(f, ...a), at(f, ...b), at(f, ...b, z), at(f, ...a, z)]).sort((a, b) => a[0][1] + a[1][1] - b[0][1] - b[1][1]).forEach(s => shape(g, s, '#884b2b')); shape(g, q.map(a => at(f, ...a, z)), '#e8c170'); for (let y = -hy + 9; y < hy - 3; y += 15) line(g, at(f, -hx + 2, y, z), at(f, hx - 2, y + 6, z), 4, '#241527');
+  const z = p.h * .9, q = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]; q.map((a, i) => [a, q[(i + 1) % 4]]).map(([a, b]) => [at(f, ...a), at(f, ...b), at(f, ...b, z), at(f, ...a, z)]).sort((a, b) => a[0][1] + a[1][1] - b[0][1] - b[1][1]).forEach(s => shape(g, s, '#884b2b')); shape(g, q.map(a => at(f, ...a, z)), '#e8c170'); for (const y of [-9, 4]) line(g, at(f, -hx + 4, y, z), at(f, hx - 4, y + 5, z), 4, '#241527');
 }
 
 const BOLT = ['...###.', '..###..', '.###...', '#######', '...###.', '..###..', '.##....', '#......'];
@@ -114,15 +118,26 @@ export function drawCrate(g, l, b, now, age) {
   px(g, X - h - 2, Y - 33, h * 2 + 4, 44, DARK); px(g, X - h, Y - 31, h * 2, 18, '#ebcf8f'); px(g, X - h, Y - 13, h * 2, 22, '#de9e41'); px(g, X - h, Y - 13, h * 2, 2, '#884b2b'); for (const s of [-h, h - 4]) px(g, X + s, Y - 13, 4, 22, '#be772b'); BOLT.forEach((r, j) => [...r].forEach((c, i) => c === '#' && px(g, X - 5 + i * 1.5, Y - 11 + j * 2, 2, 2, '#ebede9')));
 }
 
-export const bumper = (g, x, y, big) => keep(g, ['bumper', x, y, ...Object.values(padOf(big))].join(), 0, 0, q => paintBumper(q, x, y, big));
-function paintBumper(g, x, y, big) {
-  const p = padOf(big), body = Math.max(6, ROUND - p.face - 1.4), sx = Math.sign(x), sy = Math.sign(y), X = sx * (AX - ROUND + p.face * HALF), Y = sy * (AY - ROUND + p.face * HALF), R = p.half, front = flat(-sx, -sy)[1] > 0;
-  const disc = (r, back, c) => shape(g, Array.from({ length: 28 }, (_, i) => { const a = i / 28 * TAU, s = Math.cos(a) * r * HALF; return P(X + sx * (s + back * HALF), Y - sy * (s - back * HALF), R + Math.sin(a) * r); }), c, null), hot = big ? '#e8c170' : '#cf573c';
-  oval(g, X, Y, 0, R * .8, '#00000070'); const coats = [() => { for (let k = body; k > 0; k -= 4) { disc(R + 2, k + 1, DARK); disc(R, k, '#752438'); } }, () => { disc(R + 2, 0, DARK); disc(R, 0, hot); if (front) { disc(R * .74, 0, '#ebede9'); disc(R * .46, 0, hot); disc(R * .2, 0, '#752438'); } }]; (front ? coats : coats.reverse()).forEach(f => f());
+// age is seconds since the bumper was last hit: it springs out, overshoots back, and settles. Whole steps only, so every frame is a kept picture.
+export function bumper(g, x, y, big, age = 9) { const out = age < .4 ? Math.round(Math.exp(-age * 9) * Math.cos(age * 26) * 4) * 2 : 0; keep(g, ['bumper', x, y, out, ...Object.values(padOf(big))].join(), 0, 0, q => paintBumper(q, x, y, big, out)); }
+function paintBumper(g, x, y, big, out) {
+  const p = padOf(big), face = p.face - out, body = Math.max(6, ROUND - face - 1.4), sx = Math.sign(x), sy = Math.sign(y), X = sx * (AX - ROUND + face * HALF), Y = sy * (AY - ROUND + face * HALF), R = p.half, tall = p.h / 2 / R, front = flat(-sx, -sy)[1] > 0;
+  const disc = (r, back, c) => shape(g, Array.from({ length: 28 }, (_, i) => { const a = i / 28 * TAU, s = Math.cos(a) * r * HALF; return P(X + sx * (s + back * HALF), Y - sy * (s - back * HALF), (R + Math.sin(a) * r) * tall); }), c, null), hot = big ? '#e8c170' : '#cf573c';
+  oval(g, X + sx * body * .25 * HALF, Y + sy * body * .25 * HALF, 0, R * .82, '#00000070');
+  for (let k = 0; k <= body; k += 2) disc(R + 2, k, DARK);
+  disc(R + 2, body, DARK);
+  if (front) {
+    for (let k = body; k > 0; k -= 2) disc(R, k, '#752438');
+    disc(R, 0, hot); disc(R * .72, 0, '#ebede9'); disc(R * .44, 0, hot); disc(R * .18, 0, '#752438');
+  } else {
+    disc(R, 0, hot);
+    for (let k = 2; k < body; k += 2) disc(R, k, '#752438');
+    disc(R, body, '#752438'); disc(R * .78, body, '#5a1a2b');
+  }
 }
 
 const patch = (() => { const a = (1 + Math.sqrt(5)) / 2, l = Math.hypot(1, a), o = []; for (const s of [-1, 1]) for (const t of [-1, 1]) o.push([0, s / l, t * a / l], [s / l, t * a / l, 0], [t * a / l, 0, s / l]); return o; })();
-export function rollBall(M, x, y) { const l = Math.hypot(x, y); if (l < .0005) return M; const ax = -y / l, ay = x / l, c = Math.cos(l), s = Math.sin(l), t = 1 - c, R3 = [[t * ax * ax + c, t * ax * ay, s * ay], [t * ax * ay, t * ay * ay + c, -s * ax], [-s * ay, s * ax, c]]; return R3.map(r => [0, 1, 2].map(j => r[0] * M[0][j] + r[1] * M[1][j] + r[2] * M[2][j])); }
+export function rollBall(M, x, y, twist = 0) { if (twist) { const c = Math.cos(twist), s = Math.sin(twist); M = [M[0].map((v, j) => v * c - M[1][j] * s), M[0].map((v, j) => v * s + M[1][j] * c), M[2]]; } const l = Math.hypot(x, y); if (l < .0005) return M; const ax = -y / l, ay = x / l, c = Math.cos(l), s = Math.sin(l), t = 1 - c, R3 = [[t * ax * ax + c, t * ax * ay, s * ay], [t * ax * ay, t * ay * ay + c, -s * ax], [-s * ay, s * ax, c]]; return R3.map(r => [0, 1, 2].map(j => r[0] * M[0][j] + r[1] * M[1][j] + r[2] * M[2][j])); }
 export function drawBall(g, b, M, beach) {
   const r = Math.round(b.r), [X, Y] = P(b.x, b.y, b.z), y0 = Y - Math.round(b.r * KZ), COL = ['#ebede9', '#cf573c', '#ebede9', '#4f8fba', '#ebede9', '#e8c170'], pts = beach ? null : patch.map(p => [0, 1, 2].map(i => M[i][0] * p[0] + M[i][1] * p[1] + M[i][2] * p[2]));
   for (let j = -r - 1; j <= r + 1; j++) for (let i = -r - 1; i <= r + 1; i++) { const q = i * i + j * j; if (q > (r + 1.4) ** 2) continue; let c = DARK; if (q <= r * r) { const nx = i / r, h = Math.sqrt(1 - q / (r * r)), ny = j / r * KZ + h * K, nz = -j / r * K + h * KZ, lit = nx * -.35 + nz * .85 + ny * .2; if (beach) { const X3 = M[0][0] * nx + M[1][0] * ny + M[2][0] * nz, Y3 = M[0][1] * nx + M[1][1] * ny + M[2][1] * nz; c = COL[Math.floor((Math.atan2(Y3, X3) / TAU + 1) * 6) % 6]; } else c = pts.some(p => p[0] * nx + p[1] * ny + p[2] * nz > .9) ? '#202e37' : lit > .25 ? '#ebede9' : '#a8b5b2'; } px(g, X + i, y0 + j, 1, 1, c); }
