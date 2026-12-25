@@ -1,5 +1,5 @@
 // The five car clubs: 3D models, cosmetic juice, wear, and thumbnails. Looks only; never touches the rules.
-import { THREE, PAINT, toon, bake, solid, box, drum, fade, snapshot } from './toon.js';
+import { THREE, PAINT, toon, bake, solid, box, drum, fade, snapshot, refine } from './toon.js';
 
 export const CLUBS = {
   beetle: { name: 'Beetle', club: 'Duckpond Beetles', note: 'Slow Sundays, fast corners', c: '#73b3c4', d: '#24405c' },
@@ -88,10 +88,10 @@ export function makeCar(kind, color, dark) {
   const g = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Group(), G = shapes(kind, color, dark), K = common();
   pivot.position.y = MID; body.position.y = REST - MID; g.add(pivot); pivot.add(body);
   const add = (geo, t, x, y, z) => { const m = solid(geo, PAINT, t); m.position.set(x, y - REST, z); body.add(m); return m; };
-  add(G.body, 1.2, 0, 0, 0);
+  const shell = add(G.body, 1.2, 0, 0, 0);
   const front = add(G.bumper, .9, 14.8, 4.6, -7.3), rear = add(G.bumper, .9, -14.8, 4.6, -7.3), lid = add(G.lid, 1, ...G.at, 0); lid.rotation.z = G.slope;
   const wheels = [-AXLE, AXLE].flatMap(x => [-7.3, 7.3].map(z => { const m = solid(K.wheel, PAINT, 0); m.position.set(x, WHEEL - MID, z); pivot.add(m); return m; }));
-  g.userData = { kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 9, tum: 0, phase: '', burst: 0, since: 9, next: 1 + Math.random() * 5, puffs: [], drops: [] };
+  g.userData = { shapes: G, shell, sq: 0, sv: 0, sx: 0, sz: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 9, tum: 0, phase: '', burst: 0, since: 9, next: 1 + Math.random() * 5, puffs: [], drops: [] };
   return g;
 }
 
@@ -128,6 +128,8 @@ export function updateCar(g, s, dt) {
   if (s.tum) u.tum = s.tum; else if (u.tum) { u.tum = Math.atan2(Math.sin(u.tum), Math.cos(u.tum)) * Math.exp(-dt * 16); if (Math.abs(u.tum) < .01) u.tum = 0; }
   const rx = lr * .7, rz = -lf * .7 - u.tum, sit = s.tum ? 0 : Math.abs(Math.sin(rz)) * 10 + (1 - Math.cos(rz)) * 6 + Math.abs(Math.sin(rx)) * 7; // sit keeps the low wheels on the turf
   pivot.rotation.set(rx, 0, rz); pivot.position.y = MID + sit;
+  // A knock squeezes the car along the hit, then it springs back.
+  for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { u.sv += (-560 * u.sq - 13 * u.sv) * h; u.sq += u.sv * h; } pivot.scale.set(1 - u.sq * u.sx, 1 + u.sq * .55, 1 - u.sq * u.sz);
   const rev = s.calm || s.air ? 0 : (parked ? .22 + (s.power || 0) * .3 : .3 * go) * k, hum = Math.sin(u.t * 41) * rev;
   body.position.set(s.arm * 2.2, REST - MID + hum, 0); body.rotation.set(lr * .3 + tr + Math.sin(u.t * 27) * rev * .04, 0, -(lf * .3 + tf));
   const roll = Math.min(s.speed / WHEEL, 26) * dt; for (const w of u.wheels) w.rotation.z = (w.rotation.z - roll) % (2 * PI);
@@ -150,6 +152,21 @@ export function damageCar(g, level) {
   const u = g?.userData, was = u?.wear; if (!u?.body || !(level > was)) return; u.wear = level; const past = v => was < v && level >= v;
   if (past(.55)) { shed(g, u.front, u.bumper, 1); u.front.visible = false; }
   if (past(.85)) { shed(g, u.rear, u.bumper, -1); u.rear.visible = false; const w = u.wheels[3]; shed(g, w, common().cap, 1); w.geometry = common().bare; }
+}
+
+// Crumples the bodywork round a contact point. (x, z) is the way to the hit, in the car's own space. Dents add up and stay for the match.
+const ROUGH = new THREE.Color('#5b574f'), DENT = 9, DEEPEST = 4.6;
+export function dentCar(g, x, z, hit) {
+  const u = g?.userData, l = Math.hypot(x, z); if (!u?.shell || !l) return; const nx = x / l, nz = z / l; u.sx = Math.abs(nx); u.sz = Math.abs(nz); u.sv = Math.min(7, u.sv + hit / 110);
+  const deep = Math.min(3.6, (hit - 170) / 130); if (deep < .3) return;
+  if (!u.own) { u.own = (u.shapes.fine ??= refine(u.shapes.body, 4.5)).clone(); u.base = u.own.attributes.position.array.slice(); u.shell.geometry = u.shell.children[0].geometry = u.own; }
+  const P = u.own.attributes.position.array, N = u.own.attributes.normal.array, C = u.own.attributes.color.array, B = u.base, far = Math.min(14 / Math.max(.01, Math.abs(nx)), 7.8 / Math.max(.01, Math.abs(nz))), cx = nx * far, cz = nz * far;
+  for (let i = 0; i < P.length; i += 9) { let hurt = false;
+    for (let j = i; j < i + 9; j += 3) { const d = Math.hypot(B[j] - cx, (B[j + 1] - 8) * .75, B[j + 2] - cz); if (d >= DENT) continue; const q = Math.sin(B[j] * 1.9 + B[j + 1] * 2.7 + B[j + 2] * 1.3) * .5 + .5, k = (1 - d / DENT) * deep * (.55 + q * .9); if (k < .1) continue; hurt = true;
+      let mx = P[j] - nx * k - B[j], my = P[j + 1] - k * .3 - B[j + 1], mz = P[j + 2] - nz * k - B[j + 2]; const m = Math.max(1, Math.hypot(mx, my, mz) / DEEPEST); P[j] = B[j] + mx / m; P[j + 1] = Math.max(1.5, B[j + 1] + my / m); P[j + 2] = B[j + 2] + mz / m;
+      const f = Math.min(.55, k * .16 * (q > .45 ? 1 : .3)); C[j] += (ROUGH.r - C[j]) * f; C[j + 1] += (ROUGH.g - C[j + 1]) * f; C[j + 2] += (ROUGH.b - C[j + 2]) * f; }
+    if (hurt) { const ax = P[i + 3] - P[i], ay = P[i + 4] - P[i + 1], az = P[i + 5] - P[i + 2], bx = P[i + 6] - P[i], by = P[i + 7] - P[i + 1], bz = P[i + 8] - P[i + 2], n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx], k = Math.hypot(...n); if (k > .001) for (let j = 0; j < 9; j++) N[i + j] = n[j % 3] / k; } }
+  for (const k of ['position', 'normal', 'color']) u.own.attributes[k].needsUpdate = true;
 }
 
 const thumbs = {};

@@ -66,3 +66,13 @@ export function snapshot(group, w = 120, h = 90, size = 44) {
   r.setSize(w, h, false); group.rotation.y = -.6; scene.add(group); r.render(scene, cam); scene.remove(group);
   const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(r.domElement, 0, 0); return c;
 }
+
+// Splits long triangles until no edge is over `max`, so a panel has enough points to crumple. Shared edges split alike, so no cracks open.
+export function refine(geo, max) {
+  const K = ['position', 'normal', 'color', 'hull'], A = K.map(k => geo.attributes[k].array), out = K.map(() => []), P = i => K.flatMap((_, k) => Array.from(A[k].subarray(i * 3, i * 3 + 3))), todo = [];
+  for (let i = 0; i < geo.attributes.position.count; i += 3) todo.push([P(i), P(i + 1), P(i + 2)]);
+  while (todo.length) { const t = todo.pop(), l = [0, 1, 2].map(i => { const a = t[i], b = t[(i + 1) % 3]; return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }), i = l.indexOf(Math.max(...l));
+    if (l[i] <= max) { for (const v of t) out.forEach((o, k) => o.push(v[k * 3], v[k * 3 + 1], v[k * 3 + 2])); continue; }
+    const a = t[i], b = t[(i + 1) % 3], c = t[(i + 2) % 3], m = a.map((v, n) => (v + b[n]) / 2); todo.push([a, m, c], [m, b, c]); }
+  const g = new THREE.BufferGeometry(); K.forEach((k, i) => g.setAttribute(k, new THREE.Float32BufferAttribute(out[i], 3))); return g;
+}

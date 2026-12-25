@@ -12,7 +12,7 @@ const set = { mode: 'qualifier', foe: 'normal', side: 'beetle', turned: null, ai
 const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch {} }, choose = l => l[Math.floor(Math.random() * l.length)];
 let atk = 0, picking = 0;
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, set.side === 'hatch' ? 'beetle' : 'hatch'], phase = 'menu', who = 0, plans = [[], []], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAge = 9, clock = 0, pops = {}, asked = 0;
+let m = null, kinds = [set.side, set.side === 'hatch' ? 'beetle' : 'hatch'], phase = 'menu', who = 0, plans = [[], []], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAge = 9, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], film = null, reel = 0;
 const friend = () => set.foe === 'friend', T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; }, turned = () => set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1;
 
 const ICON = { drag: '....#####/......###/.....#.##/....#...#/...#....#/..#....../###....../###....../###......', click: '#......../##......./###....../####...../#####..../######.../###....../#.##...../...##....', turn: '..####.../.#....#.#/#......##/#.....###/#......../#......../#......#./.#....#../..####...', sound: '....#..../...##..#./####.#..#/####..#.#/####..#.#/####..#.#/####.#..#/...##..#./....#....', mute: '....#..../...##..../####.#.#./####..#../####.#.#./####...../####...../...##..../....#....', menu: '#########/#########/........./#########/#########/........./#########/#########/.........',
@@ -22,14 +22,16 @@ function face(c, k) { const t = carThumb(k, SIDES[k].c, SIDES[k].d); c.width = t
 const CREST = `<svg class="crest" viewBox="0 0 32 33" shape-rendering="crispEdges" aria-hidden="true"><path fill="#14181c" d="M2 1H30V18H28V22H26V25H23V28H20V30H18V32H14V30H12V28H9V25H6V22H4V18H2Z"/><path fill="#cfa34a" d="M3 2H29V17H27V21H25V24H22V27H19V29H17V31H15V29H13V27H10V24H7V21H5V17H3Z"/><path fill="#1b3324" d="M5 4H27V16H25V20H23V23H20V26H17V28H15V26H12V23H9V20H7V16H5Z"/><path fill="#a53030" d="M5 4H27V6H5Z"/><path fill="#efe8d5" d="M11 8H20V9H21V11H24V15H8V11H10V9H11ZM14 18H18V19H19V23H18V24H14V23H13V19H14Z"/><path fill="#14181c" d="M12 9H15V11H11V10H12ZM16 9H19V10H20V11H16ZM10 14H13V17H10ZM19 14H22V17H19ZM15 20H17V22H15Z"/><path fill="#cfa34a" d="M11 15H12V16H11ZM20 15H21V16H20ZM23 12H24V13H23Z"/></svg>`;
 // Cosmetic wear: heavy knocks add up over a match and only change how a car looks.
 function scuff(b, hit) { const i = m.bobbles.indexOf(b); if (i < 0 || hit < 240) return; wear[i] = Math.min(1, (wear[i] || 0) + (hit - 160) / 2600); damageCar(stage.cars[i], wear[i]); }
+function crunch(b, x, y, hit) { const i = m.bobbles.indexOf(b); if (i < 0) return; stage.dent(i, b, looks[i].yaw, x, y, hit); if (hit > 300) puff(x, y, 9, [T(b.team).c, T(b.team).d, '#b4cbd6'], Math.min(7, hit / 110), 150, 2); scuff(b, hit); }
+const hang = to => { if (!calm) pace = Math.min(pace, to); };
 
 function puff(x, y, z, c, n, up = 120, s = 3) { if (calm) n /= 3; for (let i = 0; i < n; i++) bits.push({ x, y, z, vx: rnd(-130, 130), vy: rnd(-130, 130), vz: rnd(30, up), c: Array.isArray(c) ? choose(c) : c, t: rnd(.3, .8), s: rnd(s * .7, s * 1.3) }); }
 function wave(x, y, w) { waves.unshift([x, y, 0, w]); waves.length = Math.min(6, waves.length); }
 const look = b => looks[m.all.indexOf(b)], twirl = (b, v, p = .3) => { const l = look(b); if (l && !b.ball) { l.w += clamp(v, -16, 16); l.lean = Math.min(.45, l.lean + .06 + p * .28); } }, SPARK = ['#ebede9', '#e8c170', '#de9e41'];
 const HEAR = {
-  knock: d => { if (d.hit < 25) return; const p = Math.min(1, d.hit / 420); if (d.ball) { snd.thud(.25 + p * .7); snd.hiss(700, 1, .2 * p, .06); if (d.hit > 90) { look(d.a).arm = 1; look(d.a).lean = Math.min(.45, look(d.a).lean + p * .12); } } else { snd.clang(.15 + p * .7); puff(d.x, d.y, 12, SPARK, 3 + p * 12); twirl(d.a, rnd(-9, 9) * p, p); twirl(d.b, rnd(-14, 14) * p, p); if (d.hit > 260) { wave(d.x, d.y, p * .7); } scuff(d.a, d.hit); scuff(d.b, d.hit); } shake = Math.max(shake, p * 5); },
-  wall: d => { if (d.hit > 60) { snd.thud(Math.min(.5, d.hit / 700)); twirl(d.b, rnd(-5, 5), Math.min(1, d.hit / 600)); scuff(d.b, d.hit * .8); } },
-  bumper: d => { pops[d.corner] = clock; snd.tone(520, 900, .2, .14, 'square'); snd.clang(.4); puff(d.x, d.y, 10, SPARK, 10); wave(d.x, d.y, .6); twirl(d.b, rnd(-14, 14), .8); },
+  knock: d => { if (d.hit < 25) return; const p = Math.min(1, d.hit / 420); if (d.ball) { snd.thud(.25 + p * .7); snd.hiss(700, 1, .2 * p, .06); stage.squeeze(Math.atan2(d.ny, d.nx), d.hit); if (d.hit > 420) { wave(d.x, d.y, p * .35); hang(.3); } stage.dent(m.bobbles.indexOf(d.a), d.a, look(d.a).yaw, d.x, d.y, d.hit * .35); if (d.hit > 90) { look(d.a).arm = 1; look(d.a).lean = Math.min(.45, look(d.a).lean + p * .12); } } else { snd.clang(.15 + p * .7); puff(d.x, d.y, 12, SPARK, 3 + p * 12); twirl(d.a, rnd(-9, 9) * p, p); twirl(d.b, rnd(-14, 14) * p, p); if (d.hit > 260) wave(d.x, d.y, p * .7); if (d.hit > 480) hang(.12); crunch(d.a, d.x, d.y, d.hit); crunch(d.b, d.x, d.y, d.hit); } shake = Math.max(shake, p * 5); },
+  wall: d => { if (d.hit > 60) { snd.thud(Math.min(.5, d.hit / 700)); twirl(d.b, rnd(-5, 5), Math.min(1, d.hit / 600)); crunch(d.b, d.x, d.y, d.hit * .7); if (d.b.ball) stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit * .8); } },
+  bumper: d => { pops[d.corner] = clock; snd.tone(520, 900, .2, .14, 'square'); snd.clang(.4); puff(d.x, d.y, 10, SPARK, 10); wave(d.x, d.y, .6); if (d.b.ball) stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit); else stage.dent(m.bobbles.indexOf(d.b), d.b, look(d.b).yaw, d.x, d.y, d.hit * .5); twirl(d.b, rnd(-14, 14), .8); },
   boost: b => { snd.tone(200, 900, .25, .3, 'sawtooth'); puff(b.x, b.y, 4, '#e8c170', 12); },
   goo: b => { snd.tone(180, 60, .5, .25); puff(b.x, b.y, 4, ['#a8ca58', '#468232'], 10); },
   ramp: () => snd.tone(140, 420, .4, .3),
@@ -43,16 +45,17 @@ function goalBoard(t) { const o = $('#shout'), n = i => i === t ? `<b class="fli
 
 function start() { save(); kinds = [set.side, choose(Object.keys(SIDES).filter(k => k !== set.side))]; atk = Math.random() < .5 ? 0 : 1; m = new Match(set.mode, Math.random() * 2 ** 32); listen(); wear = []; stage.cast(kinds, SIDES); stage.wipe(); m.kickoff('zone', 'zone'); fresh(); $('#board').style.cssText = `--a:${T(0).c};--b:${T(1).c}`; [0, 1].forEach(t => { const f = $('#f' + t); face(f, kinds[t]); f.setAttribute('aria-label', T(t).club); }); $('#shout').replaceChildren(); pickForms(0); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
-function fresh() { bits = []; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0 })); }
+function fresh() { bits = []; tape = []; film = null; reel = 0; pace = 1; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0 })); }
 const label = t => friend() ? `Player ${t + 1}` : t ? BOTS[set.foe].name + ' bot' : 'You';
 
 function pickForms(t) {
-  phase = 'form'; picking = t; const v = turned(), list = formsFor(t), w = t ? 1 : -1; if (!list.some(([k]) => k === forms[t])) forms[t] = list[0][0]; if (!t) forms[1] = formsFor(1)[0][0]; hud();
+  phase = 'form'; picking = t; const v = turned(), list = formsFor(t), w = t ? 1 : -1; if (!list.some(([k]) => k === forms[t])) forms[t] = list[0][0]; if (!t) forms[1] = friend() ? formsFor(1)[0][0] : choose(formsFor(1))[0]; hud();
   const show = k => { forms[t] = k; m.kickoff(...forms); fresh(); $('#menu').querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); };
   const view = v ? t ? '-232 -345 464 435' : '-232 -90 464 435' : t ? '-90 -232 435 464' : '-345 -232 435 464', ball = 26 * (atk ? 1 : -1);
-  menu(`<h2>${friend() ? `<small>${label(t)}</small>` : ''}${t === atk ? 'Attack' : 'Defend'}</h2><div class="forms">${list.map(([k, f]) => `<button data-k="${k}"><svg viewBox="${view}" shape-rendering="crispEdges" aria-hidden="true"><g transform="${v ? 'rotate(-90)' : ''}"><path d="M0-203V203M-330-203H330V203H-330ZM${330 * w}-136H${235 * w}V136H${330 * w}" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><circle r="71" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><path d="M${330 * w}-105V105" stroke="${T(t).c}" stroke-width="16"/><circle cx="${ball}" r="17" fill="#ebede9" stroke="#090a14" stroke-width="7"/>${f.at.map(([x, y]) => `<rect x="${(t ? -x : x) - 23}" y="${y - 23}" width="46" height="46" fill="${T(t).c}" stroke="#090a14" stroke-width="9"/>`).join('')}</g></svg><span><b>${f.name}</b><small>${f.note.join('<br>')}</small></span></button>`).join('')}</div><button class="main" id="play">Line up</button>`, 'strip');
+  const sideCls = v ? (t ? 'opp-bottom' : 'opp-top') : (t ? 'opp-left' : 'opp-right');
+  menu(`<h2>${friend() ? `<small>${label(t)}</small>` : ''}${t === atk ? 'Attack' : 'Defend'}</h2><div class="forms">${list.map(([k, f]) => `<button data-k="${k}"><svg viewBox="${view}" shape-rendering="crispEdges" aria-hidden="true"><g transform="${v ? 'rotate(-90)' : ''}"><path d="M0-203V203M-330-203H330V203H-330ZM${330 * w}-136H${235 * w}V136H${330 * w}" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><circle r="71" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><path d="M${330 * w}-105V105" stroke="${T(t).c}" stroke-width="16"/><circle cx="${ball}" r="17" fill="#ebede9" stroke="#090a14" stroke-width="7"/>${f.at.map(([x, y]) => `<rect x="${(t ? -x : x) - 23}" y="${y - 23}" width="46" height="46" fill="${T(t).c}" stroke="#090a14" stroke-width="9"/>`).join('')}</g></svg><span><b>${f.name}</b><small>${f.note.join('<br>')}</small></span></button>`).join('')}</div><button class="main" id="play">Line up</button>`, `strip ${sideCls}`);
   $('#menu').querySelectorAll('[data-k]').forEach(b => b.onclick = () => show(b.dataset.k)); show(forms[t]);
-  $('#play').onclick = () => { if (!t && friend()) return pickForms(1); if (!friend()) forms[1] = choose(formsFor(1))[0]; m.kickoff(...forms); fresh(); close(); [440, 440, 880].forEach((f, i) => setTimeout(() => snd.tone(f * 2, f * 2, .15, i === 2 ? .4 : .12, 'square'), i * 160)); newTurn(); };
+  $('#play').onclick = () => { if (!t && friend()) return pickForms(1); m.kickoff(...forms); fresh(); close(); [440, 440, 880].forEach((f, i) => setTimeout(() => snd.tone(f * 2, f * 2, .15, i === 2 ? .4 : .12, 'square'), i * 160)); newTurn(); };
 }
 
 function newTurn() { debugReset(); m.startTurn(); stage.heal(.08); plans = [[], []]; if (m.fresh) { boxAge = 0; snd.tone(900, 300, .12, .4, 'triangle'); } if (!friend()) { const k = botUse(m, 1); if (k) { shout(POWERS[k].name, 1, true); snd.tone(500, 180, .3, .3, 'square'); } } snap = m.clone(); foePlan = null; aim(0); }
@@ -76,8 +79,20 @@ const MUD = ['#5f4d32', '#7c6a41', '#4a7a3a'];
 function kickOff() { for (const b of m.bobbles) { const v = Math.hypot(b.vx, b.vy); if (v < 220) continue; const n = calm ? 1 : Math.round(v / 130); for (let i = 0; i < n; i++) bits.push({ x: b.x - b.vx / v * 14 + rnd(-7, 7), y: b.y - b.vy / v * 14 + rnd(-7, 7), z: 2, vx: -b.vx * rnd(.1, .3) + rnd(-30, 30), vy: -b.vy * rnd(.1, .3) + rnd(-30, 30), vz: rnd(50, 130), c: choose(MUD), t: rnd(.35, .7), s: rnd(2, 4.5) }); } }
 function over() {
   const goal = m.scored, r = m.settle(); phase = 'rest'; hud();
-  if (goal !== null) { atk = 1 - goal; goalBoard(goal); snd.crowd(1); snd.thud(1); shake = calm ? 0 : 10; flash = calm ? 0 : .35; wave(m.ball.x, m.ball.y, 1); puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 60, 260); } else if (r === 'golden') shout('Next goal wins', undefined, true);
-  later(goal !== null ? 2.6 : r === 'golden' ? 1.4 : .25, () => r === 'end' ? ended() : goal !== null ? pickForms(0) : newTurn());
+  if (goal !== null) { atk = 1 - goal; film = { goal: reel }; goalBoard(goal); snd.crowd(1); snd.thud(1); shake = calm ? 0 : 10; flash = calm ? 0 : .35; wave(m.ball.x, m.ball.y, 1); puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 60, 260); } else if (r === 'golden') shout('Next goal wins', undefined, true);
+  const next = () => r === 'end' ? ended() : goal !== null ? pickForms(0) : newTurn();
+  later(goal !== null ? 2.25 : r === 'golden' ? 1.4 : .25, goal !== null && !calm && tape.length > 20 ? () => replay(next) : next);
+}
+function replay(next) {
+  phase = 'replay'; const end = tape.at(-1).t; film = { t: Math.max(tape[0].t, film.goal - 1.15), end: Math.min(end, film.goal + .4), goal: film.goal, m: m.clone(), looks: looks.map(l => ({ ...l })), next, i: 0 }; film.m.say = null;
+  const s = document.createElement('span'), o = $('#shout'); s.textContent = 'Replay'; o.className = 'replay'; o.replaceChildren(s); hud();
+}
+function cutFilm() { if (!film) return; const f = film.next; $('#shout').replaceChildren(); film = null; f(); }
+function roll(dt) {
+  const f = film, was = f.m.ball; f.t += dt * (f.t > f.goal - .45 && f.t < f.goal + .1 ? .35 : .65); if (f.t >= f.end) return cutFilm(); while (f.i < tape.length - 2 && tape[f.i + 1].t <= f.t) f.i++;
+  const a = tape[f.i], b = tape[f.i + 1], k = clamp((f.t - a.t) / Math.max(.001, b.t - a.t), 0, 1), x = was.x, y = was.y, on = f.on; f.on = true;
+  f.m.all.forEach((q, i) => { for (const p of ['x', 'y', 'z', 'vx', 'vy', 'r']) q[p] = a.at[i][p] + (b.at[i][p] - a.at[i][p]) * k; const l = f.looks[i], A = a.looks[i], B = b.looks[i]; Object.assign(l, A); l.yaw = A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * k; });
+  if (on) stage.roll(f.m.ball.x - x, f.m.ball.y - y);
 }
 function ended() {
   phase = 'menu'; const w = m.winner, side = t => `<div class="${t === w ? 'won' : ''}" style="--c:${T(t).c}"><canvas class="face"></canvas><span>${T(t).club}<small>${label(t)}</small></span><b>${m.score[t]}</b></div>`;
@@ -115,7 +130,7 @@ let wasTurned = turned(); addEventListener('resize', () => { if (turned() !== wa
 $('#ui').addEventListener('click', e => { if (e.detail) document.activeElement?.blur?.(); });
 addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' '; if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || on === 'SELECT' || go && /BUTTON|SUMMARY|INPUT|TEXTAREA/.test(on)) return;
-  if (go) { e.preventDefault(); snd.wake(); if ($('#menu').hidden) lock(); else $('#menu .main')?.click(); }
+  if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay') cutFilm(); else if ($('#menu').hidden) lock(); else $('#menu .main')?.click(); }
   if (e.key === 'p' || e.key === 'P') usePower(); if (e.key === 'd' || e.key === 'D') debugFlip(); if (DBG.on && (e.key === 'r' || e.key === 'R')) again(); if (e.key === 'Escape' && phase === 'plan') { placing = false; spot = null; drop(); hud(); }
 });
 
@@ -145,7 +160,7 @@ const setAim = (b, e, direct, ox, oy) => {
   const far = Math.hypot(dx, dy), l = powerOf(b, far);
   plans[who][b.i] = l ? [dx / far * l, dy / far * l] : undefined;
 };
-canvas.onpointerdown = e => { snd.wake(); if (phase !== 'plan' || drag || e.button > 0) return; const [x, y] = stage.world(e), k = m.hand[who]; canvas.setPointerCapture(e.pointerId);
+canvas.onpointerdown = e => { if (phase === 'replay') return cutFilm(); snd.wake(); if (phase !== 'plan' || drag || e.button > 0) return; const [x, y] = stage.world(e), k = m.hand[who]; canvas.setPointerCapture(e.pointerId);
   if (DBG.move) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
   if (placing) { if (POWERS[k].use === 'bobble') { const b = near(e, k === 'moveplayer'); if (b && m.use(who, { i: b.i, team: b.team })) spent(k); } else spot = { x, y, a: who ? Math.PI : 0, down: true }; return; }
   const on = set.aim === 'click' && sel ? null : near(e), b = on || sel; if (!b) return; if (b !== sel) snd.tone(400, 500, .12, .06, 'square');
@@ -172,25 +187,29 @@ function room() {
   const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form', k = [cw, ch, turned(), form && picking + 1].join(); if (bars?.k === k) return bars;
   const wide = cw > ch, fit = wide ? Math.min(cw / 1280, ch / 800) : Math.min(cw / 600, ch / 900), z = matchMedia('(pointer: coarse)').matches ? Math.max(1, fit) : Math.max(.45, fit), w = cw / z, h = ch / z, ui = $('#ui');
   ui.style.cssText = `width:${w}px;height:${h}px;transform:scale(${z});--vw:${w / 100}px;--vh:${h / 100}px`; for (const [c, on] of [['w860', w <= 860], ['w700', w <= 700], ['h460', h <= 460]]) ui.classList.toggle(c, on);
-  const board = $('#board'), low = form ? $('#menu').firstElementChild : $('#dock'), hid = [board.hidden, low.hidden]; board.hidden = low.hidden = false;
-  const top = (board.offsetTop + board.offsetHeight + 8) * z, bottom = (h - low.offsetTop + 8) * z; [board.hidden, low.hidden] = hid;
+  const board = $('#board'), low = $('#dock'), hid = [board.hidden, low.hidden]; board.hidden = low.hidden = false;
+  const top = (board.offsetTop + board.offsetHeight + 8) * z, bottom = form ? 10 * z : (h - low.offsetTop + 8) * z; [board.hidden, low.hidden] = hid;
   return bars = { k, top, bottom };
 }
 
 function draw() {
   const { top, bottom } = room(); stage.fit(turned(), top, bottom); stage.begin();
-  const men = !m ? [] : phase === 'form' ? m.bobbles.slice(0, picking ? 8 : 4) : m.bobbles;
-  stage.sync(m, looks, men.length, T, { dt: frameDt, clock, calm, pops, boxAge });
-  if (m) {
-    const beat = calm ? 0 : Math.sin(clock * 8) * 1.5; for (const y of [-BOX_Y, BOX_Y]) stage.ring(0, y, 19, '#ebede9', 2, 12, .7);
-    for (const b of men) stage.ring(b.x, b.y, b.r + 6, T(b.team).c, 2.5); if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5);
-    if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = b.team === who && (sel === b || k && POWERS[k].use === 'bobble') || k === 'moveplayer'; if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
-    if (phase === 'plan' || phase === 'show') for (const b of m.bobbles) { const p = plans[b.team][b.i], l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who)) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock); }
-    if (!calm) for (const [x, y, t, w] of waves) stage.ring(x, y, 12 + 190 * t, '#efe8d5', 5 * w + 1, 0, Math.exp(-t * 4) * w * .8);
-  }
-  const k = m && placing && spot && m.hand[who]; stage.preview(k, spot?.x, spot?.y, spot?.a, k && m.canPlace(k, spot.x, spot.y)); stage.bits(bits);
-  if (DBG.on && $('#dbg') && m && /plan|show|play|rest/.test(phase)) { debugDraw(stage.g, m, plans, phase, who, sel, t => T(t).c); if ($('#dbg').textContent !== DBG.text) $('#dbg').textContent = DBG.text; }
-  stage.draw({ shake: calm ? 0 : shake, flash, spots, clock: calm ? 0 : clock % 1000, hype: calm ? 0 : cheer });
+  const film0 = phase === 'replay' && film?.m ? film : null, m0 = m, looks0 = looks;
+  if (film0) { m = film0.m; looks = film0.looks; }
+  try {
+    const men = m ? m.bobbles : [];
+    stage.sync(m, looks, men.length, T, { dt: frameDt, clock, calm, pops, boxAge });
+    if (m && phase !== 'replay') {
+      const beat = calm ? 0 : Math.sin(clock * 8) * 1.5; for (const y of [-BOX_Y, BOX_Y]) stage.ring(0, y, 19, '#ebede9', 2, 12, .7);
+      for (const b of men) stage.ring(b.x, b.y, b.r + 6, T(b.team).c, 2.5); if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5);
+      if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = b.team === who && (sel === b || k && POWERS[k].use === 'bobble') || k === 'moveplayer'; if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
+      if (phase === 'plan' || phase === 'show') for (const b of m.bobbles) { const p = plans[b.team][b.i], l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who)) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock); }
+      if (!calm) for (const [x, y, t, w] of waves) stage.ring(x, y, 12 + 190 * t, '#efe8d5', 5 * w + 1, 0, Math.exp(-t * 4) * w * .8);
+    }
+    const k = m && placing && spot && m.hand[who]; stage.preview(k, spot?.x, spot?.y, spot?.a, k && m.canPlace(k, spot.x, spot.y)); stage.bits(bits);
+    if (DBG.on && $('#dbg') && m && /plan|show|play|rest/.test(phase)) { debugDraw(stage.g, m, plans, phase, who, sel, t => T(t).c); if ($('#dbg').textContent !== DBG.text) $('#dbg').textContent = DBG.text; }
+    stage.draw({ shake: calm ? 0 : shake, flash, spots, clock: calm ? 0 : clock % 1000, hype: calm ? 0 : cheer, dt: frameDt });
+  } finally { m = m0; looks = looks0; }
 }
 
 const SPOTS = [[-170, -95], [170, -95], [-170, 95], [170, 95]], spots = SPOTS.map(s => [...s]); let cheer = 0;
@@ -207,10 +226,10 @@ function frame(now) {
 }
 
 function tick(dt) {
-  frameDt = dt; clock += dt; boxAge += dt; lights(dt); shake = Math.max(0, shake - dt * 22); flash = Math.max(0, flash - dt * 1.4); waves = waves.map(([x, y, t, w]) => [x, y, t + dt, w]).filter(w => w[2] < 1.2);
+  frameDt = dt; clock += dt; boxAge += dt; lights(dt); shake = Math.max(0, shake - dt * 22); flash = Math.max(0, flash - dt * 1.4); pace += (1 - pace) * Math.min(1, dt * 7); if (phase === 'replay' && film) roll(dt); waves = waves.map(([x, y, t, w]) => [x, y, t + dt, w]).filter(w => w[2] < 1.2);
   if (phase === 'plan') { const a = Math.ceil(left); if (!DBG.freeze) left -= dt; if (Math.ceil(left) !== a) { ticks(); if (left < 5) snd.tone(880, 880, .12, .05, 'square'); } if (left <= 0) lock(); }
   const live = () => phase === 'play' || phase === 'rest' && m.scored !== null;
-  if (live()) { acc += dt * DBG.speed; const had = m.box; while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(); stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP); if (end && phase === 'play') over(); } if (had && !m.box) hud(); }
+  if (live()) { const go = dt * DBG.speed * pace; acc += go; reel += go; const had = m.box; while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(); stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP); if (end && phase === 'play') over(); } if (had && !m.box) hud(); if (phase === 'play' || film && reel < film.goal + .5) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) }); while (tape.length && tape[0].t < reel - 3) tape.shift(); }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
   if (m) m.bobbles.forEach((b, i) => {
     const l = looks[i], v = Math.hypot(b.vx, b.vy), p = plans[b.team][b.i], shown = p && (phase === 'show' || phase === 'plan' && b.team === who), to = shown ? Math.atan2(p[1], p[0]) : phase === 'plan' ? Math.atan2(m.ball.y - b.y, m.ball.x - b.x) : null;
