@@ -13,7 +13,13 @@ const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch
 let atk = 0, picking = 0;
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
 let m = null, kinds = [set.side, set.side === 'hatch' ? 'beetle' : 'hatch'], phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAge = 9, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], film = null, reel = 0;
-const friend = () => set.foe === 'friend', T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; }, turned = () => set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1;
+const friend = () => set.foe === 'friend', T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; };
+const isTouch = () => matchMedia('(pointer: coarse)').matches;
+const isPhoneSize = () => Math.min(document.documentElement.clientWidth, document.documentElement.clientHeight) <= 560;
+const portraitLock = () => (isTouch() || isPhoneSize()) && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
+const turned = () => (isTouch() || isPhoneSize()) ? false : (set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1);
+const lockLandscape = () => { if (isTouch()) screen.orientation?.lock?.('landscape').catch(() => {}); };
+const aimedCount = () => { const list = phase === 'plan' ? plans[who] : pre; let n = 0; for (let i = 0; i < 4; i++) if (list[i] && Math.hypot(...list[i]) > .04) n++; return n; };
 
 const ICON = { drag: '....#####/......###/.....#.##/....#...#/...#....#/..#....../###....../###....../###......', click: '#......../##......./###....../####...../#####..../######.../###....../#.##...../...##....', turn: '..####.../.#....#.#/#......##/#.....###/#......../#......../#......#./.#....#../..####...', sound: '....#..../...##..#./####.#..#/####..#.#/####..#.#/####..#.#/####.#..#/...##..#./....#....', mute: '....#..../...##..../####.#.#./####..#../####.#.#./####...../####...../...##..../....#....', menu: '#########/#########/........./#########/#########/........./#########/#########/.........',
   beach: '..#####../.#.#.#.#./#..#.#..#/#..#.#..#/#########/#..#.#..#/#..#.#..#/.#.#.#.#./..#####..', moveball: '....#..../...###.../....#..../.#..#..#./#########/.#..#..#./....#..../...###.../....#....', swap: '..#....../.#######./#########/.#######./..#...#../.#######./#########/.#######./......#..', bumpers: '##.....##/###...###/.#.....#./...###.../...###.../...###.../.#.....#./###...###/##.....##', boost: '#...#..../.#...#.../..#...#../...#...#./....#...#/...#...#./..#...#../.#...#.../#...#....', goo: '....#..../...###.../...###.../..#####../.#######./.#.#####./.#..####./..#####../...###...', ramp: '........#/.......##/......###/.....####/....#####/...######/..#######/.########/#########', block: '#########/#..#....#/#########/#....#..#/#########/#....#..#/#########/#..#....#/#########', bighead: '.#######./#########/##..#..##/##..#..##/#########/#########/.#######./...###.../..#####..', ghost: '..#####../.#######./##..#..##/##..#..##/#########/#########/#########/#########/#.##.##.#', moveplayer: '...###.../...###.../....#..../..#####../.#.###.#./....#..../...#.#.../..#...#../.##...##.' };
@@ -66,7 +72,7 @@ const readyCar = b => b && b.team === 0 && Math.hypot(b.vx, b.vy) < 40 && b.z <=
 const activePlans = () => phase === 'plan' ? plans[who] : pre;
 function aim(t, keep = false) { who = t; phase = 'plan'; left = TUNE.planTime; placing = false; spot = null; if (!keep) drag = sel = undo = null; hud(); }
 // Lets go of the car being aimed and puts back the aim it had before.
-function drop() { if (undo) activePlans()[undo.b.i] = undo.p; undo = drag = sel = null; }
+function drop() { if (undo) activePlans()[undo.b.i] = undo.p; undo = drag = sel = null; hud(); }
 const hold = b => { sel = b; undo = { b, p: activePlans()[b.i] }; };
 function lock() {
   if (phase !== 'plan') return; placing = false; drag = sel = spot = undo = null; snd.tone(300, 600, .2, .1, 'square');
@@ -102,7 +108,7 @@ function ended() {
   menu(`<h1>${friend() ? label(w) + ' wins' : w ? 'You lose' : 'You win'}</h1><div class="final">${side(0)}${side(1)}</div><p>Full time after ${m.turn} turn${m.turn > 1 ? 's' : ''}</p><div class="acts"><button id="home">Change match</button><button class="main" id="again">Play again</button></div>`, 'end');
   $('#menu').querySelectorAll('.face').forEach((c, t) => face(c, kinds[t])); $('#again').onclick = start; $('#home').onclick = teams;
 }
-function menu(html, how = '') { const el = $('#menu'), had = el.contains(document.activeElement), off = !m || phase === 'menu'; el.className = how; el.innerHTML = `<div>${html}</div>`; el.hidden = false; el.scrollTop = 0; $('#board').hidden = $('#corner').hidden = off; $('#dock').hidden = off || phase === 'form'; el.onpointerdown = () => snd.wake(); if (had) el.querySelector('.main')?.focus(); }
+function menu(html, how = '') { const el = $('#menu'), had = el.contains(document.activeElement), off = !m || phase === 'menu'; el.className = how; el.innerHTML = `<div>${html}</div>`; el.hidden = false; el.scrollTop = 0; $('#board').hidden = $('#corner').hidden = off; $('#dock').hidden = off || phase === 'form'; $('#hint').hidden = true; el.onpointerdown = () => snd.wake(); if (had) el.querySelector('.main')?.focus(); }
 function close() { $('#menu').hidden = true; $('#board').hidden = $('#corner').hidden = $('#dock').hidden = false; }
 const opts = (key, l) => `<div class="row">${l.map(([k, a, b]) => `<button data-s="${key}" data-k="${k}" aria-pressed="${set[key] === k}">${a}${b ? `<small>${b}</small>` : ''}</button>`).join('')}</div>`;
 function choices() { const all = $('#menu').querySelectorAll('[data-s]'); all.forEach(b => b.onclick = () => { const { s, k } = b.dataset; set[s] = k; if (s === 'side' && !m) kinds = [k, k === 'hatch' ? 'beetle' : 'hatch']; all.forEach(o => { if (o.dataset.s === s) o.setAttribute('aria-pressed', o === b); }); save(); tools(); }); }
@@ -110,17 +116,22 @@ function title() {
   phase = 'menu'; then = null; $('#shout').replaceChildren();
   menu(`<div class="top">${CREST}<div><h1>Bobble Cars</h1><button class="main" id="play">Play</button></div></div><fieldset><legend>Aiming</legend>${opts('aim', [['drag', 'Drag', 'Pull an arrow out of a car'], ['click', 'Click to aim', 'Pick a car, then a spot']])}</fieldset>
   <details id="powers"><summary>How to play and power-ups</summary><p>Aim all four cars, then both teams move at once. Two grass stripes of aim is full power. To cancel an aim, bring it back to the car.</p><p>Drive into a box on the halfway line to win a power-up for next turn. You hold one at a time.</p><dl>${Object.entries(POWERS).map(([k, p]) => `<div>${icon(k)}<dt>${p.name}</dt><dd>${p.text}</dd></div>`).join('')}</dl></details>`, 'title');
-  choices(); $('#play').onclick = teams;
+  choices(); $('#play').onclick = () => { lockLandscape(); teams(); };
 }
 function teams() {
   phase = 'menu'; then = null;
   menu(`<h2>Pick your club</h2><div class="clubs">${Object.entries(SIDES).map(([k, s]) => `<button data-s="side" data-k="${k}" style="--c:${s.c}" aria-pressed="${set.side === k}"><canvas class="face"></canvas><span><b>${s.club}</b><i>${s.name}</i><small>${s.note}</small></span></button>`).join('')}</div><div class="match"><fieldset><legend>Match</legend>${opts('mode', Object.entries(MODES).map(([k, q]) => [k, q.name, `${q.goals} goal${q.goals > 1 ? 's' : ''}, ${q.turns} turns`]))}</fieldset><fieldset><legend>Against</legend>${opts('foe', [...Object.entries(BOTS).map(([k, b]) => [k, b.name, 'Bot']), ['friend', 'Friend', '2 players']])}</fieldset></div><div class="acts"><button id="back">Back</button><button class="main" id="play">Kick off</button></div>`, 'teams');
-  $('#menu').querySelectorAll('.clubs button').forEach(b => face(b.firstChild, b.dataset.k)); choices(); $('#back').onclick = title; $('#play').onclick = start;
+  $('#menu').querySelectorAll('.clubs button').forEach(b => face(b.firstChild, b.dataset.k)); choices(); $('#back').onclick = title; $('#play').onclick = () => { lockLandscape(); start(); };
 }
 
 function hud() {
-  if (!m) return; const on = phase === 'plan'; [0, 1].forEach(t => $('#s' + t).textContent = m.score[t]); $('#turn').textContent = m.golden ? 'Golden' : `${Math.max(1, m.turn)}/${MODES[m.mode].turns}`; $('#box').textContent = !m.turn ? 'Turns' : m.fresh ? 'New box' : `Box in ${m.untilBox}`;
-  $('#go').disabled = !on; ticks(); const bot = !friend(); [0, 1].forEach(t => { const b = $('#p' + t), k = m.hand[t], p = POWERS[k], mine = t === who && !(t && bot), now = mine && on && p; b.disabled = !now; b.className = 'power' + (p ? ' has' : ''); b.setAttribute('aria-pressed', !!(now && placing)); b.innerHTML = `${icon(k)}<span><b>${p ? now && placing ? p.use === 'bobble' ? k === 'moveplayer' ? 'Tap any car' : 'Tap your car' : p.aim ? 'Place and turn it' : 'Tap the pitch' : p.name : 'No power-up'}</b><small>${p ? p.text : t && bot ? '' : 'Hit a box to win one'}</small></span>${now && !placing ? '<em>Use<i> (P)</i></em>' : ''}`; });
+  if (!m) return; const on = phase === 'plan', aimed = on ? aimedCount() : 0; [0, 1].forEach(t => $('#s' + t).textContent = m.score[t]); $('#turn').textContent = m.golden ? 'Golden' : `${Math.max(1, m.turn)}/${MODES[m.mode].turns}`; $('#box').textContent = !m.turn ? 'Turns' : m.fresh ? 'New box' : `Box in ${m.untilBox}`;
+  const go = $('#go'); go.disabled = !on; go.classList.toggle('all', on && aimed === 4); go.textContent = !on ? 'Ready' : aimed === 4 ? 'Go! 4/4' : aimed > 0 ? `Ready ${aimed}/4` : 'Ready';
+  ticks(); const bot = !friend(); [0, 1].forEach(t => { const b = $('#p' + t), k = m.hand[t], p = POWERS[k], mine = t === who && !(t && bot), now = mine && on && p; b.disabled = !now; b.className = 'power' + (p ? ' has' : '') + (!mine ? ' alt' : ''); b.setAttribute('aria-pressed', !!(now && placing)); b.innerHTML = `${icon(k)}<span><b>${p ? now && placing ? p.use === 'bobble' ? k === 'moveplayer' ? 'Tap any car' : 'Tap your car' : p.aim ? 'Place & turn' : 'Tap pitch' : p.name : 'No power-up'}</b><small>${p ? p.text : t && bot ? '' : 'Hit a box to win one'}</small></span>${now ? placing ? '<em>Cancel</em>' : '<em>Use<i> (P)</i></em>' : ''}`; });
+  const h = $('#hint'); let msg = '';
+  if (on && placing && m.hand[who]) { const k = m.hand[who], p = POWERS[k]; msg = p.use === 'bobble' ? (k === 'moveplayer' ? `Tap any car for ${p.name}` : `Tap one of your cars for ${p.name}`) : p.aim ? `Drag on the pitch to place & aim ${p.name}` : `Tap the pitch to place ${p.name}`; }
+  else if (on && m.turn <= 1 && aimed === 0) msg = set.aim === 'click' ? 'Tap a car, then tap where to aim it (up to 4)' : 'Drag any of your 4 cars to aim, then tap Ready';
+  h.textContent = msg; h.hidden = !msg;
 }
 function ticks() { const on = phase === 'plan', n = on ? Math.max(0, Math.ceil(left)) : 0, c = $('#clock'); c.textContent = on ? n : ''; c.className = on && n <= 5 ? 'low' : ''; }
 function tools() { for (const [id, i, t, tip] of [['aimode', set.aim, set.aim === 'drag' ? 'Drag aim' : 'Click aim', 'Switch between dragging and clicking to aim'], ['turnit', 'turn', 'Rotate', 'Rotate the pitch'], ['mute', snd.on ? 'sound' : 'mute', snd.on ? 'Sound on' : 'Sound off', 'Turn sound on or off'], ['quit', 'menu', 'Menu', 'Leave the match']]) { const b = $('#' + id); b.innerHTML = `${icon(i)}<span>${t}</span>`; b.title = tip; b.setAttribute('aria-label', t); } }
@@ -139,7 +150,7 @@ addEventListener('keydown', e => {
 
 const near = (e, any, onlyReady = false) => {
   const [gx, gy] = stage.world(e), [bx, by] = stage.world(e, 14);
-  let best = null, d = Math.max(38, (e.pointerType === 'mouse' ? 30 : 42) / stage.scale);
+  let best = null, d = Math.max(e.pointerType === 'mouse' ? 38 : 44, (e.pointerType === 'mouse' ? 30 : 50) / stage.scale);
   for (const b of m.bobbles) { const q = Math.min(Math.hypot(b.x - gx, b.y - gy), Math.hypot(b.x - bx, b.y - by)); if ((any || b.team === who) && (!onlyReady || readyCar(b)) && q < d) { d = q; best = b; } }
   return best;
 };
@@ -160,8 +171,9 @@ const setAim = (b, e, direct, ox, oy) => {
     const k = m.ball, lift = k.r, [ux, uy] = stage.world(e, lift), over = clamp(2.5 - Math.hypot(ux - k.x, uy - k.y) / k.r * 1.5, 0, 1), [ax, ay] = stage.world(e, lift * over);
     dx = ax - b.x; dy = ay - b.y;
   }
-  const far = Math.hypot(dx, dy), l = powerOf(b, far);
-  activePlans()[b.i] = l ? [dx / far * l, dy / far * l] : undefined;
+  const far = Math.hypot(dx, dy), l = powerOf(b, far), list = activePlans(), had = !!list[b.i];
+  list[b.i] = l ? [dx / far * l, dy / far * l] : undefined;
+  if (had !== !!list[b.i]) hud();
 };
 canvas.onpointerdown = e => { if (phase === 'replay') return cutFilm(); snd.wake(); const preAim = canPre(); if ((phase !== 'plan' && !preAim) || drag || e.button > 0) return; const [x, y] = stage.world(e), k = m.hand[who]; canvas.setPointerCapture(e.pointerId);
   if (!preAim && DBG.move) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
@@ -187,16 +199,20 @@ $('#fps').onclick = debugFlip;
 // Sizes #ui and says how much of the screen the HUD takes, top and bottom. Only measured again when the window, the way round, or the formation strip changes.
 let bars = null; document.fonts?.ready.then(() => { bars = null; });
 function room() {
-  const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form', k = [cw, ch, turned(), form && picking + 1].join(); if (bars?.k === k) return bars;
-  const wide = cw > ch, fit = wide ? Math.min(cw / 1280, ch / 800) : Math.min(cw / 600, ch / 900), z = matchMedia('(pointer: coarse)').matches ? Math.max(1, fit) : Math.max(.45, fit), w = cw / z, h = ch / z, ui = $('#ui');
-  ui.style.cssText = `width:${w}px;height:${h}px;transform:scale(${z});--vw:${w / 100}px;--vh:${h / 100}px`; for (const [c, on] of [['w860', w <= 860], ['w700', w <= 700], ['h460', h <= 460]]) ui.classList.toggle(c, on);
+  const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form', lock = portraitLock();
+  $('#rotate').hidden = !lock;
+  const mob = cw > ch && (isTouch() || ch <= 500), k = [cw, ch, turned(), form && picking + 1, mob, lock].join(); if (bars?.k === k) return bars;
+  const wide = cw > ch, fit = wide ? Math.min(cw / 1280, ch / 800) : Math.min(cw / 600, ch / 900);
+  const z = mob ? Math.min(1, ch / 350) : isTouch() ? Math.max(1, fit) : Math.max(.45, fit), w = cw / z, h = ch / z, ui = $('#ui');
+  ui.style.cssText = `width:${w}px;height:${h}px;transform:scale(${z});--vw:${w / 100}px;--vh:${h / 100}px`;
+  for (const [c, on] of [['w860', w <= 860], ['w700', w <= 700], ['h460', h <= 460], ['mob', mob]]) ui.classList.toggle(c, on);
   const board = $('#board'), low = $('#dock'), hid = [board.hidden, low.hidden]; board.hidden = low.hidden = false;
-  const top = (board.offsetTop + board.offsetHeight + 8) * z, bottom = form ? 10 * z : (h - low.offsetTop + 8) * z; [board.hidden, low.hidden] = hid;
-  return bars = { k, top, bottom };
+  const top = (board.offsetTop + board.offsetHeight + (mob ? 4 : 8)) * z, bottom = (form || mob) ? (mob ? 6 : 10) * z : (h - low.offsetTop + 8) * z; [board.hidden, low.hidden] = hid;
+  return bars = { k, top, bottom, mob };
 }
 
 function draw() {
-  const { top, bottom } = room(); stage.fit(turned(), top, bottom); stage.begin();
+  const { top, bottom, mob } = room(); stage.fit(turned(), top, bottom, mob); stage.begin();
   const film0 = phase === 'replay' && film?.m ? film : null, m0 = m, looks0 = looks;
   if (film0) { m = film0.m; looks = film0.looks; }
   try {
@@ -204,9 +220,12 @@ function draw() {
     stage.sync(m, looks, men.length, T, { dt: frameDt, clock, calm, pops, boxAge });
     if (m && phase !== 'replay') {
       const beat = calm ? 0 : Math.sin(clock * 8) * 1.5; for (const y of [-BOX_Y, BOX_Y]) stage.ring(0, y, 19, '#ebede9', 2, 12, .7);
-      for (const b of men) stage.ring(b.x, b.y, b.r + 6, T(b.team).c, 2.5); if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5);
+      for (const b of men) { const unAimed = phase === 'plan' && b.team === who && !plans[who][b.i]; stage.ring(b.x, b.y, b.r + 6, T(b.team).c, unAimed ? 3.5 : 2.5, 0, unAimed ? .95 : .75); }
+      if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5);
       if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = b.team === who && (sel === b || k && POWERS[k].use === 'bobble') || k === 'moveplayer'; if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
       if (canPre() && sel) stage.ring(sel.x, sel.y, sel.r + 11 + beat, '#efe8d5', 3);
+      const aiming = (drag && !drag.shift ? drag.b : null) || ((phase === 'plan' || canPre()) ? sel : null);
+      if (aiming && !placing) { stage.ring(aiming.x, aiming.y, HALFWAY, '#efe8d5', 1.5, 16, .35); stage.ring(aiming.x, aiming.y, FULL, '#efe8d5', 1.5, 0, .24); }
       if (phase === 'plan' || phase === 'show') for (const b of m.bobbles) { const p = plans[b.team][b.i], l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who)) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock); }
       if (canPre()) for (const b of m.bobbles) { if (b.team !== 0) continue; const p = pre[b.i], l = p && Math.hypot(...p); if (l > .04) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(0).c, clock); }
       if (!calm) for (const [x, y, t, w] of waves) stage.ring(x, y, 12 + 190 * t, '#efe8d5', 5 * w + 1, 0, Math.exp(-t * 4) * w * .8);
@@ -232,7 +251,7 @@ function frame(now) {
 
 function tick(dt) {
   frameDt = dt; clock += dt; boxAge += dt; lights(dt); shake = Math.max(0, shake - dt * 22); flash = Math.max(0, flash - dt * 1.4); pace += (1 - pace) * Math.min(1, dt * 7); if (phase === 'replay' && film) roll(dt); waves = waves.map(([x, y, t, w]) => [x, y, t + dt, w]).filter(w => w[2] < 1.2);
-  if (phase === 'plan') { const a = Math.ceil(left); if (!DBG.freeze) left -= dt; if (Math.ceil(left) !== a) { ticks(); if (left < 5) snd.tone(880, 880, .12, .05, 'square'); } if (left <= 0) lock(); }
+  if (phase === 'plan') { const a = Math.ceil(left); if (!DBG.freeze && !portraitLock()) left -= dt; if (Math.ceil(left) !== a) { ticks(); if (left < 5) snd.tone(880, 880, .12, .05, 'square'); } if (left <= 0) lock(); }
   const live = () => phase === 'play' || phase === 'rest' && m.scored !== null;
   if (live()) { const go = dt * DBG.speed * pace; acc += go; reel += go; const had = m.box; while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(); stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP); if (end && phase === 'play') over(); } if (had && !m.box) hud(); if (phase === 'play' || film && reel < film.goal + .5) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) }); while (tape.length && tape[0].t < reel - 3) tape.shift(); }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
