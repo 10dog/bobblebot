@@ -196,7 +196,11 @@ function lock() {
 
 function revealAndLaunch() {
   phase = 'show'; hud();
-  later(REVEAL, () => { m.launch(plans); phase = 'play'; acc = 0; snd.rev(); kickOff(); hud(); });
+  later(REVEAL, () => {
+    m.launch(plans); phase = 'play'; acc = 0; tape = []; reel = 0;
+    tape.push({ t: 0, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) });
+    snd.rev(); kickOff(); hud();
+  });
 }
 
 const MUD = ['#5f4d32', '#7c6a41', '#4a7a3a'];
@@ -219,25 +223,29 @@ function over() {
     }
     newTurn();
   };
-  later(goal !== null ? 2.25 : r === 'golden' ? 1.4 : .25, goal !== null && !calm && tape.length > 20 ? () => replay(next) : next);
+  later(goal !== null ? 2.25 : r === 'golden' ? 1.4 : .25, goal !== null && !calm && tape.length > 8 ? () => replay(next) : next);
 }
 
-// Longer replays: show ~2.6s of build-up before the goal and ~0.95s after so the ball settles in the net.
+// Replay only the scoring turn: clean cut from the goal board to turn launch (up to 3.5s before the goal), 1x forward with brief slow-mo at the line.
 function replay(next) {
   phase = 'replay'; const end = tape.at(-1).t;
-  film = { t: Math.max(tape[0].t, film.goal - 2.6), end: Math.min(end, film.goal + .95), goal: film.goal, m: m.clone(), looks: looks.map(l => ({ ...l })), next, i: 0 };
+  film = { t: Math.max(tape[0].t, film.goal - 3.5), end: Math.min(end, film.goal + .85), goal: film.goal, m: m.clone(), looks: looks.map(l => ({ ...l })), next, i: 0 };
   film.m.say = null;
+  flash = .28;
+  roll(0);
   const s = document.createElement('span'), o = $('#shout'); s.textContent = 'Replay · Tap to skip'; o.className = 'replay'; o.replaceChildren(s); hud();
 }
 function cutFilm() { if (!film) return; const f = film.next; $('#shout').replaceChildren(); film = null; f(); }
 function roll(dt) {
   const f = film, was = f.m.ball;
-  f.t += dt * (f.t > f.goal - .55 && f.t < f.goal + .2 ? .42 : .78);
-  if (f.t >= f.end) return cutFilm();
+  if (dt > 0) {
+    f.t += dt * (f.t > f.goal - .45 && f.t < f.goal + .2 ? .45 : 1);
+    if (f.t >= f.end) return cutFilm();
+  }
   while (f.i < tape.length - 2 && tape[f.i + 1].t <= f.t) f.i++;
-  const a = tape[f.i], b = tape[f.i + 1], k = clamp((f.t - a.t) / Math.max(.001, b.t - a.t), 0, 1), x = was.x, y = was.y, on = f.on; f.on = true;
+  const a = tape[f.i], b = tape[Math.min(tape.length - 1, f.i + 1)], k = clamp((f.t - a.t) / Math.max(.001, b.t - a.t), 0, 1), x = was.x, y = was.y, on = f.on; f.on = true;
   f.m.all.forEach((q, i) => { for (const p of ['x', 'y', 'z', 'vx', 'vy', 'r']) q[p] = a.at[i][p] + (b.at[i][p] - a.at[i][p]) * k; const l = f.looks[i], A = a.looks[i], B = b.looks[i]; Object.assign(l, A); l.yaw = A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * k; });
-  if (on) stage.roll(f.m.ball.x - x, f.m.ball.y - y);
+  if (dt > 0 && on) stage.roll(f.m.ball.x - x, f.m.ball.y - y);
 }
 
 function ended() {
@@ -638,8 +646,8 @@ function tick(dt) {
     const go = dt * DBG.speed * pace; acc += go; reel += go; const had = m.box;
     while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(); stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP); if (end && phase === 'play') over(); }
     if (had && !m.box) hud();
-    if (phase === 'play' || film && reel < film.goal + 1.0) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) });
-    while (tape.length && tape[0].t < reel - 7.5) tape.shift();
+    if (phase === 'play' || film && reel < film.goal + .95) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) });
+    while (tape.length && tape[0].t < reel - 10) tape.shift();
   }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
   if (m) m.bobbles.forEach((b, i) => {
