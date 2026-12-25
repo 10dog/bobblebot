@@ -90,8 +90,8 @@ export function makeCar(kind, color, dark) {
   const add = (geo, t, x, y, z) => { const m = solid(geo, PAINT, t); m.position.set(x, y - REST, z); body.add(m); return m; };
   const shell = add(G.body, 1.2, 0, 0, 0);
   const front = add(G.bumper, .9, 14.8, 4.6, -7.3), rear = add(G.bumper, .9, -14.8, 4.6, -7.3), lid = add(G.lid, 1, ...G.at, 0); lid.rotation.z = G.slope;
-  const wheels = [-AXLE, AXLE].flatMap(x => [-7.3, 7.3].map(z => { const m = solid(K.wheel, PAINT, 0); m.position.set(x, WHEEL - MID, z); pivot.add(m); return m; }));
-  g.userData = { shapes: G, shell, sq: 0, sv: 0, sx: 0, sz: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 9, tum: 0, phase: '', burst: 0, since: 9, next: 1 + Math.random() * 5, puffs: [], drops: [] };
+  const wheels = [-AXLE, AXLE].flatMap(x => [-7.3, 7.3].map(z => { const m = solid(K.wheel, PAINT, 0); m.rotation.order = 'YXZ'; m.position.set(x, WHEEL - MID, z); pivot.add(m); return m; }));
+  g.userData = { shapes: G, shell, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 9, tum: 0, phase: '', burst: 0, since: 9, next: 1 + Math.random() * 5, puffs: [], drops: [] };
   return g;
 }
 
@@ -131,8 +131,10 @@ export function updateCar(g, s, dt) {
   // A knock squeezes the car along the hit, then it springs back.
   for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { u.sv += (-560 * u.sq - 13 * u.sv) * h; u.sq += u.sv * h; } pivot.scale.set(1 - u.sq * u.sx, 1 + u.sq * .55, 1 - u.sq * u.sz);
   const rev = s.calm || s.air ? 0 : (parked ? .22 + (s.power || 0) * .3 : .3 * go) * k, hum = Math.sin(u.t * 41) * rev;
-  body.position.set(s.arm * 2.2, REST - MID + hum, 0); body.rotation.set(lr * .3 + tr + Math.sin(u.t * 27) * rev * .04, 0, -(lf * .3 + tf));
-  const roll = Math.min(s.speed / WHEEL, 26) * dt; for (const w of u.wheels) w.rotation.z = (w.rotation.z - roll) % (2 * PI);
+  u.steer += ((s.steer || 0) - u.steer) * Math.min(1, dt * 14);
+  body.position.set(s.arm * 2.2, REST - MID + hum, 0); body.rotation.set(lr * .3 + tr + (s.roll || 0) * .22 + Math.sin(u.t * 27) * rev * .04, 0, -(lf * .3 + tf));
+  const roll = Math.min(s.speed / WHEEL, 26) * dt * (s.fwd ?? 1);
+  u.wheels.forEach((w, i) => { w.rotation.z = (w.rotation.z - roll) % (2 * PI); if (i >= 2) w.rotation.y = -u.steer; });
 
   // Bent bits hang off one end and rattle on the move.
   const w = u.wear, rattle = s.calm ? 0 : Math.sin(u.t * 33) * .05 * go, f = w < .15 ? 0 : w < .4 ? .55 : 1, b = w < .4 ? 0 : w < .7 ? .4 : 1;

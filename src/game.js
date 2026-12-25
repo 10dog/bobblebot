@@ -45,7 +45,7 @@ function goalBoard(t) { const o = $('#shout'), n = i => i === t ? `<b class="fli
 
 function start() { save(); kinds = [set.side, choose(Object.keys(SIDES).filter(k => k !== set.side))]; atk = Math.random() < .5 ? 0 : 1; m = new Match(set.mode, Math.random() * 2 ** 32); listen(); wear = []; stage.cast(kinds, SIDES); stage.wipe(); m.kickoff('zone', 'zone'); fresh(); $('#board').style.cssText = `--a:${T(0).c};--b:${T(1).c}`; [0, 1].forEach(t => { const f = $('#f' + t); face(f, kinds[t]); f.setAttribute('aria-label', T(t).club); }); $('#shout').replaceChildren(); pickForms(0); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
-function fresh() { bits = []; tape = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0 })); }
+function fresh() { bits = []; tape = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 })); }
 const label = t => friend() ? `Player ${t + 1}` : t ? BOTS[set.foe].name + ' bot' : 'You';
 
 function pickForms(t) {
@@ -237,8 +237,22 @@ function tick(dt) {
   if (live()) { const go = dt * DBG.speed * pace; acc += go; reel += go; const had = m.box; while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(); stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP); if (end && phase === 'play') over(); } if (had && !m.box) hud(); if (phase === 'play' || film && reel < film.goal + .5) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) }); while (tape.length && tape[0].t < reel - 3) tape.shift(); }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
   if (m) m.bobbles.forEach((b, i) => {
-    const l = looks[i], v = Math.hypot(b.vx, b.vy), qp = canPre() && !b.team ? pre[b.i] : null, p = plans[b.team][b.i], shown = p && (phase === 'show' || phase === 'plan' && b.team === who), to = shown ? Math.atan2(p[1], p[0]) : qp && v < 25 ? Math.atan2(qp[1], qp[0]) : phase === 'plan' ? Math.atan2(m.ball.y - b.y, m.ball.x - b.x) : null;
-    if (to !== null && (phase === 'plan' || phase === 'show' || qp && v < 25)) { const d = Math.atan2(Math.sin(to - l.yaw), Math.cos(to - l.yaw)); l.yaw += d * Math.min(1, dt * 10); l.w = 0; }
+    const l = looks[i], v = Math.hypot(b.vx, b.vy), qp = canPre() && !b.team ? pre[b.i] : null, p = plans[b.team][b.i], shown = p && (phase === 'show' || phase === 'plan' && b.team === who), to = shown ? Math.atan2(p[1], p[0]) : qp && v < 25 ? Math.atan2(qp[1], qp[0]) : null;
+    l.steer = 0; l.roll = 0; l.fwd = 1;
+    if (to !== null && (phase === 'plan' || phase === 'show' || qp && v < 25)) {
+      const d = Math.atan2(Math.sin(to - l.yaw), Math.cos(to - l.yaw)), step = clamp(d * 7, -6.5, 6.5) * dt;
+      l.yaw += step; l.w = 0;
+      if (Math.abs(d) > .04) { l.steer = clamp(d * .9, -.52, .52); l.roll = clamp(-step / Math.max(dt, .001) * .04, -.2, .2); }
+    } else if (phase === 'play' && v > 25 && b.z <= 1) {
+      const move = Math.atan2(b.vy, b.vx), diff = Math.atan2(Math.sin(move - l.yaw), Math.cos(move - l.yaw));
+      if (Math.abs(diff) > 2.15) {
+        const rev = Math.atan2(Math.sin(move + Math.PI - l.yaw), Math.cos(move + Math.PI - l.yaw));
+        l.yaw += clamp(rev * 3.5, -4, 4) * dt; l.fwd = -1; l.steer = clamp(-rev * .8, -.45, .45); l.roll = clamp(rev * .3, -.25, .25);
+      } else {
+        const grip = Math.max(.15, 1 - Math.abs(l.w) / 10);
+        l.yaw += clamp(diff * 4.5 * grip, -5.5, 5.5) * dt; l.steer = clamp(diff * .85, -.52, .52); l.roll = clamp(-diff * Math.min(1, v / 220) * .45, -.3, .3);
+      }
+    }
     l.yaw += l.w * dt; l.w *= Math.exp(-2.2 * dt); l.arm = Math.max(0, l.arm - dt * 3); l.spin = (l.spin + dt * (phase === 'play' ? 10 + v * .06 : 4)) % TAU; l.lean = l.lean < .02 ? 0 : l.lean * Math.exp(-2.5 * dt);
     // Rock back while the arrows show, throw the weight forward off the line, then level out as it slows.
     if (phase === 'show' && shown) l.way = to; else if (v > 20) l.way = Math.atan2(b.vy, b.vx);
