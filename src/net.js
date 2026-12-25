@@ -18,7 +18,7 @@ export class Net {
     if (this.ws) { try { this.ws.close(); } catch {} }
     return new Promise((resolve, reject) => {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      const ws = new WebSocket(`${proto}//${location.host}${location.pathname.replace(/[^/]*$/, '')}ws`);
       this.ws = ws;
       let settled = false;
       const fail = () => { if (!settled) { settled = true; reject(new Error('Could not connect to server')); } };

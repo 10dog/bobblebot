@@ -1,0 +1,12 @@
+{
+  "name": "bobblecars",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "build": { "command": "node scripts/site.mjs" },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/bobblecars/ws"] },
+  "routes": [{ "pattern": "games.10dog.com/bobblecars*", "zone_name": "10dog.com" }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Rooms" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Rooms"] }]
+}
