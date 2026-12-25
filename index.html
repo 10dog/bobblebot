@@ -2,30 +2,31 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>BobbleBot — Table Robot Football</title>
+  <title>Bobble Cars</title>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&family=Jersey+25&display=swap">
   <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
 </head>
 <body>
-  <canvas id="view" aria-label="The pitch. Tap one of your robots, then drag anywhere to aim it."></canvas>
+  <canvas id="view" aria-label="The pitch. Press one of your cars and drag to aim it."></canvas>
   <div id="ui">
-    <div id="fps" title="Debug view (D)" style="position:fixed;left:0;bottom:0;padding:12px 14px 2px 4px;z-index:9;font-size:14px;line-height:1;opacity:.75;cursor:pointer"></div>
+    <div id="fps" title="Debug view (D)"></div>
     <div id="board">
-      <button id="p0" class="power" style="--c:var(--a)"></button>
-      <div class="team" style="--c:var(--a)"><canvas class="face" id="f0"></canvas><b id="s0">0</b></div>
+      <div class="team" style="--c:var(--a)"><canvas class="face" id="f0" role="img"></canvas><b id="s0">0</b></div>
       <div id="mid"><b id="turn">1/90</b><small id="box">Turns</small></div>
-      <div class="team" style="--c:var(--b)"><canvas class="face" id="f1"></canvas><b id="s1">0</b></div>
-      <button id="p1" class="power" style="--c:var(--b)"></button>
+      <div class="team" style="--c:var(--b)"><b id="s1">0</b><canvas class="face" id="f1" role="img"></canvas></div>
     </div>
     <div id="corner">
-      <button id="turnit">Rotate</button>
-      <button id="mute">Sound on</button>
-      <button id="quit">Menu</button>
+      <button id="aimode"></button>
+      <button id="turnit"></button>
+      <button id="mute"></button>
+      <button id="quit"></button>
     </div>
     <div id="dock">
-      <div id="bar"><span id="clock">15</span><div id="ticks"></div></div>
-      <button id="go" class="main">Ready</button>
+      <button id="p0" class="power" style="--c:var(--a)"></button>
+      <div id="start"><span id="clock" role="timer" aria-label="Seconds left to aim">15</span><button id="go" class="main">Ready</button></div>
+      <button id="p1" class="power" style="--c:var(--b)"></button>
     </div>
     <div id="shout" aria-live="polite"></div>
     <div id="menu"></div>
