@@ -12,7 +12,7 @@ const set = { mode: 'qualifier', foe: 'normal', side: 'beetle', turned: null, ai
 const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch {} }, choose = l => l[Math.floor(Math.random() * l.length)];
 let atk = 0, picking = 0;
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, set.side === 'hatch' ? 'beetle' : 'hatch'], phase = 'menu', who = 0, plans = [[], []], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAge = 9, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], film = null, reel = 0;
+let m = null, kinds = [set.side, set.side === 'hatch' ? 'beetle' : 'hatch'], phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAge = 9, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], film = null, reel = 0;
 const friend = () => set.foe === 'friend', T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; }, turned = () => set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1;
 
 const ICON = { drag: '....#####/......###/.....#.##/....#...#/...#....#/..#....../###....../###....../###......', click: '#......../##......./###....../####...../#####..../######.../###....../#.##...../...##....', turn: '..####.../.#....#.#/#......##/#.....###/#......../#......../#......#./.#....#../..####...', sound: '....#..../...##..#./####.#..#/####..#.#/####..#.#/####..#.#/####.#..#/...##..#./....#....', mute: '....#..../...##..../####.#.#./####..#../####.#.#./####...../####...../...##..../....#....', menu: '#########/#########/........./#########/#########/........./#########/#########/.........',
@@ -45,7 +45,7 @@ function goalBoard(t) { const o = $('#shout'), n = i => i === t ? `<b class="fli
 
 function start() { save(); kinds = [set.side, choose(Object.keys(SIDES).filter(k => k !== set.side))]; atk = Math.random() < .5 ? 0 : 1; m = new Match(set.mode, Math.random() * 2 ** 32); listen(); wear = []; stage.cast(kinds, SIDES); stage.wipe(); m.kickoff('zone', 'zone'); fresh(); $('#board').style.cssText = `--a:${T(0).c};--b:${T(1).c}`; [0, 1].forEach(t => { const f = $('#f' + t); face(f, kinds[t]); f.setAttribute('aria-label', T(t).club); }); $('#shout').replaceChildren(); pickForms(0); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
-function fresh() { bits = []; tape = []; film = null; reel = 0; pace = 1; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0 })); }
+function fresh() { bits = []; tape = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0 })); }
 const label = t => friend() ? `Player ${t + 1}` : t ? BOTS[set.foe].name + ' bot' : 'You';
 
 function pickForms(t) {
@@ -58,13 +58,16 @@ function pickForms(t) {
   $('#play').onclick = () => { if (!t && friend()) return pickForms(1); m.kickoff(...forms); fresh(); close(); [440, 440, 880].forEach((f, i) => setTimeout(() => snd.tone(f * 2, f * 2, .15, i === 2 ? .4 : .12, 'square'), i * 160)); newTurn(); };
 }
 
-function newTurn() { debugReset(); m.startTurn(); stage.heal(.08); plans = [[], []]; if (m.fresh) { boxAge = 0; snd.tone(900, 300, .12, .4, 'triangle'); } if (!friend()) { const k = botUse(m, 1); if (k) { shout(POWERS[k].name, 1, true); snd.tone(500, 180, .3, .3, 'square'); } } snap = m.clone(); foePlan = null; aim(0); }
+function newTurn() { debugReset(); m.startTurn(); stage.heal(.08); plans = [pre, []]; pre = []; if (m.fresh) { boxAge = 0; snd.tone(900, 300, .12, .4, 'triangle'); } if (!friend()) { const k = botUse(m, 1); if (k) { shout(POWERS[k].name, 1, true); snd.tone(500, 180, .3, .3, 'square'); } } snap = m.clone(); foePlan = null; aim(0, !!(drag && !drag.shift) || !!sel); }
 let snap = null, foePlan = null;
 function again() { if (!snap || !m || !/plan|show|play|rest/.test(phase) || m.winner !== null) return; const mine = plans; then = null; wait = 0; if (phase !== 'plan') foePlan = plans[1]; debugReset(); m = snap.clone(); listen(); m.resize(); fresh(); plans = [mine[0], []]; aim(0); }
-function aim(t) { who = t; phase = 'plan'; left = TUNE.planTime; placing = false; drag = sel = spot = undo = null; hud(); }
+const canPre = () => !friend() && (phase === 'play' || (phase === 'rest' && m?.scored === null));
+const readyCar = b => b && b.team === 0 && Math.hypot(b.vx, b.vy) < 40 && b.z <= 1;
+const activePlans = () => phase === 'plan' ? plans[who] : pre;
+function aim(t, keep = false) { who = t; phase = 'plan'; left = TUNE.planTime; placing = false; spot = null; if (!keep) drag = sel = undo = null; hud(); }
 // Lets go of the car being aimed and puts back the aim it had before.
-function drop() { if (undo) plans[undo.b.team][undo.b.i] = undo.p; undo = drag = sel = null; }
-const hold = b => { sel = b; undo = { b, p: plans[who][b.i] }; };
+function drop() { if (undo) activePlans()[undo.b.i] = undo.p; undo = drag = sel = null; }
+const hold = b => { sel = b; undo = { b, p: activePlans()[b.i] }; };
 function lock() {
   if (phase !== 'plan') return; placing = false; drag = sel = spot = undo = null; snd.tone(300, 600, .2, .1, 'square');
   if (friend() && !who) { phase = 'pass'; hud(); menu(`<h2>Player 2 to aim</h2><p>Player 1’s arrows are hidden. Hand over, then start the clock.</p><button class="main" id="ready">Start</button>`); $('#ready').onclick = () => { close(); aim(1); }; return; }
@@ -78,7 +81,7 @@ const MUD = ['#5f4d32', '#7c6a41', '#4a7a3a'];
 // Dirt thrown up behind each hard launch.
 function kickOff() { for (const b of m.bobbles) { const v = Math.hypot(b.vx, b.vy); if (v < 220) continue; const n = calm ? 1 : Math.round(v / 130); for (let i = 0; i < n; i++) bits.push({ x: b.x - b.vx / v * 14 + rnd(-7, 7), y: b.y - b.vy / v * 14 + rnd(-7, 7), z: 2, vx: -b.vx * rnd(.1, .3) + rnd(-30, 30), vy: -b.vy * rnd(.1, .3) + rnd(-30, 30), vz: rnd(50, 130), c: choose(MUD), t: rnd(.35, .7), s: rnd(2, 4.5) }); } }
 function over() {
-  const goal = m.scored, r = m.settle(); phase = 'rest'; hud();
+  const goal = m.scored, r = m.settle(); phase = 'rest'; if (goal !== null || r === 'end') { pre = []; drag = sel = undo = null; } hud();
   if (goal !== null) { atk = 1 - goal; film = { goal: reel }; goalBoard(goal); snd.crowd(1); snd.thud(1); shake = calm ? 0 : 10; flash = calm ? 0 : .35; wave(m.ball.x, m.ball.y, 1); puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 60, 260); } else if (r === 'golden') shout('Next goal wins', undefined, true);
   const next = () => r === 'end' ? ended() : goal !== null ? pickForms(0) : newTurn();
   later(goal !== null ? 2.25 : r === 'golden' ? 1.4 : .25, goal !== null && !calm && tape.length > 20 ? () => replay(next) : next);
@@ -131,13 +134,13 @@ $('#ui').addEventListener('click', e => { if (e.detail) document.activeElement?.
 addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' '; if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || on === 'SELECT' || go && /BUTTON|SUMMARY|INPUT|TEXTAREA/.test(on)) return;
   if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay') cutFilm(); else if ($('#menu').hidden) lock(); else $('#menu .main')?.click(); }
-  if (e.key === 'p' || e.key === 'P') usePower(); if (e.key === 'd' || e.key === 'D') debugFlip(); if (DBG.on && (e.key === 'r' || e.key === 'R')) again(); if (e.key === 'Escape' && phase === 'plan') { placing = false; spot = null; drop(); hud(); }
+  if (e.key === 'p' || e.key === 'P') usePower(); if (e.key === 'd' || e.key === 'D') debugFlip(); if (DBG.on && (e.key === 'r' || e.key === 'R')) again(); if (e.key === 'Escape' && (phase === 'plan' || canPre())) { placing = false; spot = null; drop(); hud(); }
 });
 
-const near = (e, any) => {
+const near = (e, any, onlyReady = false) => {
   const [gx, gy] = stage.world(e), [bx, by] = stage.world(e, 14);
   let best = null, d = Math.max(38, (e.pointerType === 'mouse' ? 30 : 42) / stage.scale);
-  for (const b of m.bobbles) { const q = Math.min(Math.hypot(b.x - gx, b.y - gy), Math.hypot(b.x - bx, b.y - by)); if ((any || b.team === who) && q < d) { d = q; best = b; } }
+  for (const b of m.bobbles) { const q = Math.min(Math.hypot(b.x - gx, b.y - gy), Math.hypot(b.x - bx, b.y - by)); if ((any || b.team === who) && (!onlyReady || readyCar(b)) && q < d) { d = q; best = b; } }
   return best;
 };
 // Drag length sets how far a car rolls: one 55-unit grass stripe is half its longest run, two is all of it. A plan's length is launch speed (0..1), and the two aren't in proportion.
@@ -158,24 +161,24 @@ const setAim = (b, e, direct, ox, oy) => {
     dx = ax - b.x; dy = ay - b.y;
   }
   const far = Math.hypot(dx, dy), l = powerOf(b, far);
-  plans[who][b.i] = l ? [dx / far * l, dy / far * l] : undefined;
+  activePlans()[b.i] = l ? [dx / far * l, dy / far * l] : undefined;
 };
-canvas.onpointerdown = e => { if (phase === 'replay') return cutFilm(); snd.wake(); if (phase !== 'plan' || drag || e.button > 0) return; const [x, y] = stage.world(e), k = m.hand[who]; canvas.setPointerCapture(e.pointerId);
-  if (DBG.move) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
-  if (placing) { if (POWERS[k].use === 'bobble') { const b = near(e, k === 'moveplayer'); if (b && m.use(who, { i: b.i, team: b.team })) spent(k); } else spot = { x, y, a: who ? Math.PI : 0, down: true }; return; }
-  const on = set.aim === 'click' && sel ? null : near(e), b = on || sel; if (!b) return; if (b !== sel) snd.tone(400, 500, .12, .06, 'square');
+canvas.onpointerdown = e => { if (phase === 'replay') return cutFilm(); snd.wake(); const preAim = canPre(); if ((phase !== 'plan' && !preAim) || drag || e.button > 0) return; const [x, y] = stage.world(e), k = m.hand[who]; canvas.setPointerCapture(e.pointerId);
+  if (!preAim && DBG.move) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
+  if (!preAim && placing) { if (POWERS[k].use === 'bobble') { const b = near(e, k === 'moveplayer'); if (b && m.use(who, { i: b.i, team: b.team })) spent(k); } else spot = { x, y, a: who ? Math.PI : 0, down: true }; return; }
+  const on = set.aim === 'click' && sel ? null : near(e, false, preAim), b = on || (preAim ? (readyCar(sel) ? sel : null) : sel); if (!b) return; if (b !== sel) snd.tone(400, 500, .12, .06, 'square');
   // Click to aim: the first click picks a car, the next sets its arrow. Holding the first and dragging works too.
   if (set.aim === 'click') { if (on) hold(b); else setAim(b, e, true); drag = { b, x, y, id: e.pointerId, moved: !on, direct: true, on: !!on, click: true }; return; }
   hold(b);
   const tapAim = !on && e.pointerType === 'mouse';
   drag = { b, x, y, id: e.pointerId, moved: tapAim, direct: !!on || e.pointerType === 'mouse', on: !!on };
   if (tapAim) setAim(b, e, true, x, y); };
-canvas.onpointermove = e => { if (phase !== 'plan') return; const [x, y] = stage.world(e);
-  if (placing) { if (POWERS[m.hand[who]].use !== 'field') return; if (spot?.down) { if (Math.hypot(x - spot.x, y - spot.y) > 14) spot.a = Math.atan2(y - spot.y, x - spot.x); } else if (e.pointerType === 'mouse') spot = { x, y, a: who ? Math.PI : 0 }; return; }
+canvas.onpointermove = e => { const preAim = canPre(); if (phase !== 'plan' && !preAim) return; const [x, y] = stage.world(e);
+  if (!preAim && placing) { if (POWERS[m.hand[who]].use !== 'field') return; if (spot?.down) { if (Math.hypot(x - spot.x, y - spot.y) > 14) spot.a = Math.atan2(y - spot.y, x - spot.x); } else if (e.pointerType === 'mouse') spot = { x, y, a: who ? Math.PI : 0 }; return; }
   if (!drag && sel && set.aim === 'click' && e.pointerType === 'mouse') setAim(sel, e, true);
   if (!drag || e.pointerId !== drag.id) return; if (drag.shift) { drag.b.x = clamp(x, -AX + 30, AX - 30); drag.b.y = clamp(y, -AY + 30, AY - 30); return; } if (Math.hypot(x - drag.x, y - drag.y) > (drag.click ? 14 : 4)) drag.moved = true; if (!drag.moved) return;
   setAim(drag.b, e, drag.direct, drag.x, drag.y); };
-canvas.onpointerup = e => { if (drag && e.pointerId !== drag.id) return; if (drag?.shift) snap = m.clone(); if (drag && !drag.shift && !drag.on && !drag.moved && phase === 'plan') setAim(drag.b, e, true, drag.x, drag.y); if (drag && (!drag.click || drag.moved)) { undo = null; if (drag.click) sel = null; } drag = null; if (phase === 'plan' && placing && spot?.down) { const k = m.hand[who]; if (m.use(who, spot)) spent(k); else { spot = null; snd.tone(160, 100, .4, .2, 'square'); } } };
+canvas.onpointerup = e => { if (drag && e.pointerId !== drag.id) return; if (drag?.shift) snap = m.clone(); if (drag && !drag.shift && !drag.on && !drag.moved && (phase === 'plan' || canPre())) setAim(drag.b, e, true, drag.x, drag.y); if (drag && (!drag.click || drag.moved)) { undo = null; if (drag.click) sel = null; } drag = null; if (phase === 'plan' && placing && spot?.down) { const k = m.hand[who]; if (m.use(who, spot)) spent(k); else { spot = null; snd.tone(160, 100, .4, .2, 'square'); } } };
 canvas.onpointercancel = e => { spot = null; if (drag && e.pointerId === drag.id) { if (drag.shift) drag = null; else drop(); } };
 
 function debugFlip() { DBG.on = !DBG.on; $tip(); if (!DBG.on) { DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { again, shut: debugFlip, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan') return; m.hand[who] = k; if (snap) snap.hand[who] = k; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
@@ -203,7 +206,9 @@ function draw() {
       const beat = calm ? 0 : Math.sin(clock * 8) * 1.5; for (const y of [-BOX_Y, BOX_Y]) stage.ring(0, y, 19, '#ebede9', 2, 12, .7);
       for (const b of men) stage.ring(b.x, b.y, b.r + 6, T(b.team).c, 2.5); if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5);
       if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = b.team === who && (sel === b || k && POWERS[k].use === 'bobble') || k === 'moveplayer'; if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
+      if (canPre() && sel) stage.ring(sel.x, sel.y, sel.r + 11 + beat, '#efe8d5', 3);
       if (phase === 'plan' || phase === 'show') for (const b of m.bobbles) { const p = plans[b.team][b.i], l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who)) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock); }
+      if (canPre()) for (const b of m.bobbles) { if (b.team !== 0) continue; const p = pre[b.i], l = p && Math.hypot(...p); if (l > .04) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(0).c, clock); }
       if (!calm) for (const [x, y, t, w] of waves) stage.ring(x, y, 12 + 190 * t, '#efe8d5', 5 * w + 1, 0, Math.exp(-t * 4) * w * .8);
     }
     const k = m && placing && spot && m.hand[who]; stage.preview(k, spot?.x, spot?.y, spot?.a, k && m.canPlace(k, spot.x, spot.y)); stage.bits(bits);
@@ -232,8 +237,8 @@ function tick(dt) {
   if (live()) { const go = dt * DBG.speed * pace; acc += go; reel += go; const had = m.box; while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(); stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP); if (end && phase === 'play') over(); } if (had && !m.box) hud(); if (phase === 'play' || film && reel < film.goal + .5) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) }); while (tape.length && tape[0].t < reel - 3) tape.shift(); }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
   if (m) m.bobbles.forEach((b, i) => {
-    const l = looks[i], v = Math.hypot(b.vx, b.vy), p = plans[b.team][b.i], shown = p && (phase === 'show' || phase === 'plan' && b.team === who), to = shown ? Math.atan2(p[1], p[0]) : phase === 'plan' ? Math.atan2(m.ball.y - b.y, m.ball.x - b.x) : null;
-    if (to !== null && (phase === 'plan' || phase === 'show')) { const d = Math.atan2(Math.sin(to - l.yaw), Math.cos(to - l.yaw)); l.yaw += d * Math.min(1, dt * 10); l.w = 0; }
+    const l = looks[i], v = Math.hypot(b.vx, b.vy), qp = canPre() && !b.team ? pre[b.i] : null, p = plans[b.team][b.i], shown = p && (phase === 'show' || phase === 'plan' && b.team === who), to = shown ? Math.atan2(p[1], p[0]) : qp && v < 25 ? Math.atan2(qp[1], qp[0]) : phase === 'plan' ? Math.atan2(m.ball.y - b.y, m.ball.x - b.x) : null;
+    if (to !== null && (phase === 'plan' || phase === 'show' || qp && v < 25)) { const d = Math.atan2(Math.sin(to - l.yaw), Math.cos(to - l.yaw)); l.yaw += d * Math.min(1, dt * 10); l.w = 0; }
     l.yaw += l.w * dt; l.w *= Math.exp(-2.2 * dt); l.arm = Math.max(0, l.arm - dt * 3); l.spin = (l.spin + dt * (phase === 'play' ? 10 + v * .06 : 4)) % TAU; l.lean = l.lean < .02 ? 0 : l.lean * Math.exp(-2.5 * dt);
     // Rock back while the arrows show, throw the weight forward off the line, then level out as it slows.
     if (phase === 'show' && shown) l.way = to; else if (v > 20) l.way = Math.atan2(b.vy, b.vx);
