@@ -22,6 +22,7 @@ button[aria-pressed=true] small{color:var(--soft)}
 #ui{position:absolute;left:0;top:0;z-index:2;transform-origin:0 0;pointer-events:none;container-type:size}
 #corner,#dock>*,#menu,#fps{pointer-events:auto}
 #fps{position:absolute;left:0;top:0;z-index:2;min-width:44px;min-height:44px;max-width:70px;padding:6px;font-size:15px;line-height:1;color:var(--soft);text-shadow:1px 1px 0 var(--ink);cursor:pointer}
+body:not(.tuning) #fps{display:none}
 
 /* Scoreboard */
 #board{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;height:62px;background:var(--green);border:3px solid var(--brass);box-shadow:0 0 0 3px var(--ink),5px 6px 0 var(--ink)}
@@ -38,7 +39,7 @@ button[aria-pressed=true] small{color:var(--soft)}
 #corner button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:44px;padding:0 9px;font-size:18px;background:var(--green);color:var(--cream);box-shadow:2px 2px 0 var(--ink)}
 #corner button:hover{background:var(--felt)}
 #corner svg{width:18px;height:18px;flex:none}
-@container (width < 1240px){#corner span{display:none}#corner button{width:44px;padding:0}}
+@container (width < 1380px){#corner span{display:none}#corner button{width:44px;padding:0}}
 
 /* Power-up, clock, Ready, power-up */
 #dock{position:absolute;left:10px;right:10px;bottom:12px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:end}
