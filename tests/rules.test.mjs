@@ -198,6 +198,13 @@ test('spin bends the roll and changes the angle off a wall and a bumper', () => 
 
   const pad = spin => { const m = lab(), b = m.ball; Object.assign(b, { x: AX - ROUND, y: AY - ROUND, vx: 200, vy: 200, spin }); for (let i = 0; i < 30; i++) m.step(); return Math.atan2(b.vy, b.vx); };
   assert.ok(Math.abs(pad(15) - pad(0)) > .1);
+
+  // Spin bends the wall bounce angle without ever increasing total ball speed.
+  const m2 = lab();
+  Object.assign(m2.ball, { x: 80, y: AY - m2.ball.r - 1, vx: 300, vy: 220, spin: 24 });
+  const before = speed(m2.ball);
+  for (let i = 0; i < 6; i++) m2.step();
+  assert.ok(speed(m2.ball) <= before, `wall spin sped ball up: ${before} -> ${speed(m2.ball)}`);
 });
 
 test('a spinning ball is still deterministic, and a clone plays out the same', () => {

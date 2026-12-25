@@ -79,9 +79,81 @@ function goal(s) {
   const tag = solid(box(5, 5, GOAL_W * 1.1), toon('#ffffff'), 1); tag.position.set(x, h + 4, 0); g.add(floor, tag); g.userData = { floor, tag }; return g;
 }
 
-function ballSkin(beach) {
-  const g = canvasOf(128, 64), a = (1 + Math.sqrt(5)) / 2, l = Math.hypot(1, a), pts = []; for (const s of [-1, 1]) for (const t of [-1, 1]) pts.push([0, s / l, t * a / l], [s / l, t * a / l, 0], [t * a / l, 0, s / l]);
-  for (let j = 0; j < 64; j++) for (let i = 0; i < 128; i++) { const u = i / 128 * TAU, v = (j + .5) / 64 * Math.PI, p = [-Math.cos(u) * Math.sin(v), Math.cos(v), Math.sin(u) * Math.sin(v)]; g.fillStyle = beach ? ['#efe8d5', '#c4523f', '#efe8d5', '#4f8fba', '#efe8d5', '#dba945'][Math.floor(i / 128 * 6)] : pts.some(q => q[0] * p[0] + q[1] * p[1] + q[2] * p[2] > .92) ? '#22262c' : '#f0ede2'; g.fillRect(i, j, 1, 1); }
+export const BALLS = {
+  classic: { name: 'Classic', note: '32-panel' },
+  leather: { name: 'Leather', note: 'Retro brown' },
+  hivis: { name: 'Hi-Vis', note: 'Winter yellow' },
+  pro: { name: 'Match Pro', note: 'Teal & gold' },
+};
+
+const ICO_V = (() => {
+  const a = (1 + Math.sqrt(5)) / 2, l = Math.hypot(1, a), v = [];
+  for (const s of [-1, 1]) for (const t of [-1, 1]) v.push([0, s / l, t * a / l], [s / l, t * a / l, 0], [t * a / l, 0, s / l]);
+  return v;
+})();
+const ICO_F = (() => {
+  const f = [];
+  for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) {
+    const a = ICO_V[i], b = ICO_V[j];
+    if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < .4) continue;
+    for (let k = j + 1; k < 12; k++) {
+      const c = ICO_V[k];
+      if (a[0] * c[0] + a[1] * c[1] + a[2] * c[2] < .4 || b[0] * c[0] + b[1] * c[1] + b[2] * c[2] < .4) continue;
+      const x = a[0] + b[0] + c[0], y = a[1] + b[1] + c[1], z = a[2] + b[2] + c[2], l = Math.hypot(x, y, z);
+      f.push([x / l, y / l, z / l]);
+    }
+  }
+  return f;
+})();
+const TET_V = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]].map(v => v.map(n => n / Math.SQRT3));
+
+function ballSkin(kind) {
+  const W0 = 256, H0 = 128, g = canvasOf(W0, H0), img = g.createImageData(W0, H0), D = img.data, C = {}, col = c => C[c] ??= hex(c);
+  for (let j = 0; j < H0; j++) for (let i = 0; i < W0; i++) {
+    const u = i / W0 * TAU, v = (j + .5) / H0 * Math.PI, px = -Math.cos(u) * Math.sin(v), py = Math.cos(v), pz = Math.sin(u) * Math.sin(v);
+    let c;
+    if (kind === 'beach') {
+      c = Math.abs(py) > .91 ? '#f2ede0' : ['#f2ede0', '#c4523f', '#f2ede0', '#4f8fba', '#f2ede0', '#dba945'][Math.floor(i / W0 * 6)];
+    } else if (kind === 'leather') {
+      const ax = Math.abs(px), ay = Math.abs(py), az = Math.abs(pz);
+      let s, t, face;
+      if (ax >= ay && ax >= az) { s = py / ax; t = pz / ax; face = px > 0 ? 0 : 1; }
+      else if (ay >= ax && ay >= az) { s = pz / ay; t = px / ay; face = py > 0 ? 2 : 3; }
+      else { s = px / az; t = py / az; face = pz > 0 ? 4 : 5; }
+      const seam = Math.abs(Math.abs(s) - 1) < .055 || Math.abs(Math.abs(t) - 1) < .055 || Math.abs(Math.abs(s) - .333) < .042;
+      const lace = face === 0 && Math.abs(s) < .16 && Math.abs(t) < .42 && (Math.abs(s) < .03 || Math.abs(((t + .42) * 8) % 1 - .5) < .16);
+      const strip = s < -.333 ? 0 : s > .333 ? 2 : 1;
+      c = lace ? '#e8dcc0' : seam ? '#3c210e' : ['#9e5f32', '#8c5127', '#ab6a3a'][(strip + face) % 3];
+    } else if (kind === 'hivis') {
+      let d1 = -2, f1 = -2, f2 = -2;
+      for (const q of ICO_V) { const d = q[0] * px + q[1] * py + q[2] * pz; if (d > d1) d1 = d; }
+      for (const q of ICO_F) { const d = q[0] * px + q[1] * py + q[2] * pz; if (d > f1) { f2 = f1; f1 = d; } else if (d > f2) f2 = d; }
+      const gap = d1 - (f1 + .018);
+      if (gap > .016) c = '#1c2b44';
+      else if (gap > -.018) c = '#c93b2f';
+      else if (f1 - f2 < .024) c = '#b5a828';
+      else c = '#f2dc38';
+    } else if (kind === 'pro') {
+      let t1 = -2, t2 = -2;
+      for (const q of TET_V) { const d = q[0] * px + q[1] * py + q[2] * pz; if (d > t1) { t2 = t1; t1 = d; } else if (d > t2) t2 = d; }
+      if (t1 > .62) c = '#256b5d';
+      else if (t1 > .55) c = '#d8a440';
+      else if (t1 - t2 < .045) c = '#1c2228';
+      else c = '#f4f5f0';
+    } else {
+      let d1 = -2, f1 = -2, f2 = -2;
+      for (const q of ICO_V) { const d = q[0] * px + q[1] * py + q[2] * pz; if (d > d1) d1 = d; }
+      for (const q of ICO_F) { const d = q[0] * px + q[1] * py + q[2] * pz; if (d > f1) { f2 = f1; f1 = d; } else if (d > f2) f2 = d; }
+      const gap = d1 - (f1 + .016);
+      if (gap > .012) c = '#1d2128';
+      else if (gap > -.012) c = '#4a4e54';
+      else if (f1 - f2 < .022) c = '#c2beb0';
+      else c = '#f3f0e5';
+    }
+    const rgb = col(c), q = (j * W0 + i) * 4;
+    D[q] = rgb[0]; D[q + 1] = rgb[1]; D[q + 2] = rgb[2]; D[q + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
   return texture(g.canvas);
 }
 
@@ -126,7 +198,9 @@ export class Stage {
     const turf = new THREE.Mesh(new THREE.PlaneGeometry(GX * 2, GY * 2).rotateX(-Math.PI / 2), toon('#ffffff', { map: this.map })); turf.receiveShadow = true; turf.renderOrder = -2;
     const cinder = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2000).rotateX(-Math.PI / 2), toon('#2b2c2f')); cinder.position.y = -3; cinder.renderOrder = -3;
     this.actors = new THREE.Group(); this.decals = new THREE.Group(); this.goals = [-1, 1].map(goal); this.nets = [-1, 1].map(s => new Net(s)); this.towers = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(k => tower(...k)); this.root.add(turf, cinder, boards(), ...this.goals, ...this.nets.map(n => n.mesh), ...this.towers, this.actors, this.decals);
-    this.skins = [ballSkin(false), ballSkin(true)]; this.ball = solid(hull(new THREE.SphereGeometry(1, 20, 14)), toon('#ffffff', { map: this.skins[0] }), 1.4); this.ball.visible = false; this.turn = new THREE.Quaternion(); this.squash = { k: 0, v: 0, a: 0 }; this.holder = new THREE.Group(); this.holder.add(this.ball); this.crate = makeCrate(); this.crate.visible = false; this.root.add(this.holder, this.crate);
+    this.skins = { beach: ballSkin('beach') }; for (const k of Object.keys(BALLS)) this.skins[k] = ballSkin(k);
+    this.ballKind = 'classic';
+    this.ball = solid(hull(new THREE.SphereGeometry(1, 24, 16)), toon('#ffffff', { map: this.skins.classic }), .6); this.ball.visible = false; this.turn = new THREE.Quaternion(); this.squash = { k: 0, v: 0, a: 0 }; this.holder = new THREE.Group(); this.holder.add(this.ball); this.crate = makeCrate(); this.crate.visible = false; this.root.add(this.holder, this.crate);
     this.dust = new THREE.InstancedMesh(box(1, 1, 1), toon(), MAX_BITS); this.dust.frustumCulled = false; this.dust.count = 0; this.root.add(this.dust);
     this.pool = { ring: [], arrow: [] }; this.used = { ring: 0, arrow: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
     this.over = Object.assign(document.createElement('canvas'), { className: 'over' }); this.over.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated'; canvas.after(this.over); this.g = this.over.getContext('2d');
@@ -152,6 +226,7 @@ export class Stage {
   heal(a = .1) { this.ground.globalAlpha = a; this.ground.drawImage(this.clean.canvas, 0, 0); this.ground.globalAlpha = 1; this.map.needsUpdate = true; }
   mark(x, y, s, c = '#3a3322', a = .3) { const g = this.ground; g.globalAlpha = a; g.fillStyle = c; g.fillRect(Math.round(x + GX - s / 2), Math.round(y + GY - s / 2), s, s); g.globalAlpha = 1; this.map.needsUpdate = true; }
 
+  setBall(kind) { if (this.skins[kind]) this.ballKind = kind; }
   // Fresh, undamaged cars: kinds is [team 0, team 1], clubs has their colours.
   cast(kinds, clubs) { this.cars.forEach(g => g.userData.own?.dispose()); this.actors.clear(); this.cars = Array.from({ length: 8 }, (_, i) => { const k = kinds[i >> 2], g = makeCar(k, clubs[k].c, clubs[k].d); g.visible = false; this.actors.add(g); return g; }); }
   dent(i, b, yaw, x, y, hit) { const dx = x - b.x, dy = y - b.y, c = Math.cos(yaw), s = Math.sin(yaw); dentCar(this.cars[i], dx * c + dy * s, dy * c - dx * s, hit); }
@@ -167,7 +242,8 @@ export class Stage {
     const flat = 1 - Math.min(.32, Math.max(-.22, q.k * .28)), wide = 1 / Math.sqrt(flat);
     this.holder.position.set(b.x, b.z + b.r, b.y); this.holder.rotation.y = -q.a; this.holder.scale.set(b.r * flat, b.r * wide, b.r * wide);
     this.ball.quaternion.setFromAxisAngle(V.set(0, 1, 0), q.a).multiply(this.turn);
-    if (this.ball.material.map !== this.skins[+beach]) this.ball.material.map = this.skins[+beach];
+    const skin = beach ? this.skins.beach : this.skins[this.ballKind] || this.skins.classic;
+    if (this.ball.material.map !== skin) this.ball.material.map = skin;
     if (m.box) { this.crate.position.x = m.box.x; this.crate.position.z = m.box.y; updateCrate(this.crate, boxAge, calm ? 0 : clock); }
     this.pieces = this.pieces.filter(p => m.fields.some(f => f.kind === p.kind && f.x === p.x && f.y === p.y && f.a === p.a) || (this.root.remove(p.g), false));
     for (const f of m.fields) { let p = this.pieces.find(p => f.kind === p.kind && f.x === p.x && f.y === p.y && f.a === p.a); if (!p) { p = { ...f, g: makePiece(f.kind) }; p.g.position.set(f.x, 0, f.y); p.g.rotation.y = -f.a; this.root.add(p.g); this.pieces.push(p); } updatePiece(p.g, calm ? 0 : clock); }

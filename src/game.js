@@ -1,31 +1,55 @@
-// Screens, aiming, power-up controls, and the main render/simulation loop.
+// Screens, lobby, online sync, aiming, power-up controls, and the main render/simulation loop.
 import { TUNE, AX, AY, BOX_Y, STEP, MODES, FORMATIONS, POWERS, clamp, Match } from './rules.js';
 import { BOTS, thinkAsync, botUse } from './bot.js';
 import { TAU, rnd, Noise } from './bots.js';
-import { Stage } from './stage.js';
-import { CLUBS, carThumb, damageCar } from './cars.js';
+import { Stage, BALLS } from './stage.js';
+import { CLUBS, carThumb, makeIdlePreview, damageCar } from './cars.js';
+import { CREST, clubBadge } from './badges.js';
+import { Net } from './net.js';
 import { DBG, debugReset, debugHit, debugTrail, debugDraw, tunePanel, tuned, $tip } from './debug.js';
 
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise(); snd.heavy = true;
-const SIDES = CLUBS, REVEAL = .8;
-const set = { mode: 'qualifier', foe: 'normal', side: 'beetle', turned: null, aim: 'drag' }; try { Object.assign(set, JSON.parse(localStorage.headknock || '{}')); } catch {} if (!MODES[set.mode]) set.mode = 'qualifier'; if (!BOTS[set.foe] && set.foe !== 'friend') set.foe = 'normal'; if (!SIDES[set.side]) set.side = 'beetle'; if (set.aim !== 'click') set.aim = 'drag';
+const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8;
+const set = { mode: 'qualifier', foe: 'normal', side: 'beetle', oppSide: 'hatch', seat: 0, name: 'Player', turned: null, aim: 'drag', ball: 'classic' };
+try { Object.assign(set, JSON.parse(localStorage.headknock || '{}')); } catch {}
+if (!MODES[set.mode]) set.mode = 'qualifier';
+if (!BOTS[set.foe] && set.foe !== 'friend') set.foe = 'normal';
+if (!SIDES[set.side]) set.side = 'beetle';
+if (!SIDES[set.oppSide] || set.oppSide === set.side) set.oppSide = set.side === 'hatch' ? 'beetle' : 'hatch';
+if (set.seat !== 0 && set.seat !== 1) set.seat = 0;
+if (set.aim !== 'click') set.aim = 'drag';
+if (!BALLS[set.ball]) set.ball = 'classic';
+stage.setBall(set.ball);
 const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch {} }, choose = l => l[Math.floor(Math.random() * l.length)];
-let atk = 0, picking = 0;
+
+let atk = 0, picking = 0, names = ['You', 'Normal bot'];
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, set.side === 'hatch' ? 'beetle' : 'hatch'], phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAge = 9, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], film = null, reel = 0;
-const friend = () => set.foe === 'friend', T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; };
+let m = null, kinds = [set.side, set.oppSide], phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAge = 9, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], film = null, reel = 0;
+let netNotice = '', oppReady = false, oppFormReady = false, myLocked = false;
+let netSeats = [[], []], netBot = 'normal', myCars = [0, 1, 2, 3], offSeat = -1, idleCars = [];
+
+const net = new Net(onNet);
+const online = () => net.online;
+const mySide = () => online() ? net.side : (friend() ? who : (offSeat >= 0 ? offSeat : set.seat));
+const botSide = () => {
+  if (online()) return netSeats[0].length === 0 ? 0 : netSeats[1].length === 0 ? 1 : -1;
+  return friend() ? -1 : 1 - (offSeat >= 0 ? offSeat : set.seat);
+};
+const canControl = b => b && b.team === who && (online() ? myCars.includes(b.i) : true);
+const friend = () => !online() && set.foe === 'friend';
+const T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; };
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const isPhoneSize = () => Math.min(document.documentElement.clientWidth, document.documentElement.clientHeight) <= 560;
 const portraitLock = () => (isTouch() || isPhoneSize()) && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
 const turned = () => (isTouch() || isPhoneSize()) ? false : (set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1);
 const lockLandscape = () => { if (isTouch()) screen.orientation?.lock?.('landscape').catch(() => {}); };
-const aimedCount = () => { const list = phase === 'plan' ? plans[who] : pre; let n = 0; for (let i = 0; i < 4; i++) if (list[i] && Math.hypot(...list[i]) > .04) n++; return n; };
+const aimedCount = () => { const list = phase === 'plan' ? plans[who] : pre, cars = online() ? myCars : [0, 1, 2, 3]; let n = 0; for (const i of cars) if (list[i] && Math.hypot(...list[i]) > .04) n++; return n; };
 
 const ICON = { drag: '....#####/......###/.....#.##/....#...#/...#....#/..#....../###....../###....../###......', click: '#......../##......./###....../####...../#####..../######.../###....../#.##...../...##....', turn: '..####.../.#....#.#/#......##/#.....###/#......../#......../#......#./.#....#../..####...', sound: '....#..../...##..#./####.#..#/####..#.#/####..#.#/####..#.#/####.#..#/...##..#./....#....', mute: '....#..../...##..../####.#.#./####..#../####.#.#./####...../####...../...##..../....#....', menu: '#########/#########/........./#########/#########/........./#########/#########/.........',
   beach: '..#####../.#.#.#.#./#..#.#..#/#..#.#..#/#########/#..#.#..#/#..#.#..#/.#.#.#.#./..#####..', moveball: '....#..../...###.../....#..../.#..#..#./#########/.#..#..#./....#..../...###.../....#....', swap: '..#....../.#######./#########/.#######./..#...#../.#######./#########/.#######./......#..', bumpers: '##.....##/###...###/.#.....#./...###.../...###.../...###.../.#.....#./###...###/##.....##', boost: '#...#..../.#...#.../..#...#../...#...#./....#...#/...#...#./..#...#../.#...#.../#...#....', goo: '....#..../...###.../...###.../..#####../.#######./.#.#####./.#..####./..#####../...###...', ramp: '........#/.......##/......###/.....####/....#####/...######/..#######/.########/#########', block: '#########/#..#....#/#########/#....#..#/#########/#....#..#/#########/#..#....#/#########', bighead: '.#######./#########/##..#..##/##..#..##/#########/#########/.#######./...###.../..#####..', ghost: '..#####../.#######./##..#..##/##..#..##/#########/#########/#########/#########/#.##.##.#', moveplayer: '...###.../...###.../....#..../..#####../.#.###.#./....#..../...#.#.../..#...#../.##...##.' };
 const icon = k => `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${(ICON[k] || '........./...###.../..#...#../......#../....##.../....#..../........./....#..../.........').split('/').map((r, y) => [...r.slice(0, 9)].map((c, x) => c === '#' ? `M${x} ${y}h1v1h-1z` : '').join('')).join('')}"/></svg>`;
-function face(c, k) { const t = carThumb(k, SIDES[k].c, SIDES[k].d); c.width = t.width; c.height = t.height; c.getContext('2d').drawImage(t, 0, 0); }
-const CREST = `<svg class="crest" viewBox="0 0 32 33" shape-rendering="crispEdges" aria-hidden="true"><path fill="#14181c" d="M2 1H30V18H28V22H26V25H23V28H20V30H18V32H14V30H12V28H9V25H6V22H4V18H2Z"/><path fill="#cfa34a" d="M3 2H29V17H27V21H25V24H22V27H19V29H17V31H15V29H13V27H10V24H7V21H5V17H3Z"/><path fill="#1b3324" d="M5 4H27V16H25V20H23V23H20V26H17V28H15V26H12V23H9V20H7V16H5Z"/><path fill="#a53030" d="M5 4H27V6H5Z"/><path fill="#efe8d5" d="M11 8H20V9H21V11H24V15H8V11H10V9H11ZM14 18H18V19H19V23H18V24H14V23H13V19H14Z"/><path fill="#14181c" d="M12 9H15V11H11V10H12ZM16 9H19V10H20V11H16ZM10 14H13V17H10ZM19 14H22V17H19ZM15 20H17V22H15Z"/><path fill="#cfa34a" d="M11 15H12V16H11ZM20 15H21V16H20ZM23 12H24V13H23Z"/></svg>`;
+function face(c, k) { if (!c || !SIDES[k]) return; const t = carThumb(k, SIDES[k].c, SIDES[k].d); c.width = t.width; c.height = t.height; c.getContext('2d').drawImage(t, 0, 0); }
+
 // Cosmetic wear: heavy knocks add up over a match and only change how a car looks.
 function scuff(b, hit) { const i = m.bobbles.indexOf(b); if (i < 0 || hit < 240) return; wear[i] = Math.min(1, (wear[i] || 0) + (hit - 160) / 2600); damageCar(stage.cars[i], wear[i]); }
 function crunch(b, x, y, hit) { const i = m.bobbles.indexOf(b); if (i < 0) return; stage.dent(i, b, looks[i].yaw, x, y, hit); if (hit > 300) puff(x, y, 9, [T(b.team).c, T(b.team).d, '#b4cbd6'], Math.min(7, hit / 110), 150, 2); scuff(b, hit); }
@@ -46,101 +70,443 @@ const HEAR = {
 };
 function shout(t, team, small) { const s = document.createElement('span'), o = $('#shout'); s.textContent = t; o.className = small ? 'small' : ''; o.style.setProperty('--c', team === undefined ? '#a53030' : T(team).c); o.replaceChildren(s); }
 
-// The scorer's number flips over from the old score. Gone before the restart (2.6 s, see over()).
 function goalBoard(t) { const o = $('#shout'), n = i => i === t ? `<b class="flip"><s aria-hidden="true">${m.score[i] - 1}</s><u>${m.score[i]}</u></b>` : `<b>${m.score[i]}</b>`; o.className = 'goal'; o.style.setProperty('--c', T(t).c); o.innerHTML = `<div><strong>GOAL</strong><em>${T(t).club}</em><p>${n(0)}<i>to</i>${n(1)}</p></div>`; }
 
-function start() { save(); kinds = [set.side, choose(Object.keys(SIDES).filter(k => k !== set.side))]; atk = Math.random() < .5 ? 0 : 1; m = new Match(set.mode, Math.random() * 2 ** 32); listen(); wear = []; stage.cast(kinds, SIDES); stage.wipe(); m.kickoff('zone', 'zone'); fresh(); $('#board').style.cssText = `--a:${T(0).c};--b:${T(1).c}`; [0, 1].forEach(t => { const f = $('#f' + t); face(f, kinds[t]); f.setAttribute('aria-label', T(t).club); }); $('#shout').replaceChildren(); pickForms(0); }
+function label(t) {
+  if (online()) return names[t] || `Player ${t + 1}`;
+  if (friend()) return `Player ${t + 1}`;
+  return t === set.seat ? 'You' : BOTS[set.foe].name + ' bot';
+}
+
+function setupBoard() {
+  $('#board').style.cssText = `--a:${T(0).c};--b:${T(1).c}`;
+  [0, 1].forEach(t => { const f = $('#f' + t); face(f, kinds[t]); f.setAttribute('aria-label', T(t).club); });
+  $('#shout').replaceChildren();
+}
+
+function start() {
+  save();
+  const s = offSeat >= 0 ? offSeat : set.seat;
+  set.seat = s;
+  myCars = [0, 1, 2, 3];
+  kinds = s === 0 ? [set.side, set.oppSide] : [set.oppSide, set.side];
+  names = [label(0), label(1)];
+  atk = Math.random() < .5 ? 0 : 1;
+  m = new Match(set.mode, Math.random() * 2 ** 32);
+  listen(); wear = []; stage.cast(kinds, SIDES); stage.wipe(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
+  pickForms(friend() ? 0 : s);
+}
+
+function startOnline(msg) {
+  kinds = [...msg.clubs];
+  netSeats = msg.seats || [[], []];
+  netBot = msg.bot || 'normal';
+  names = [0, 1].map(s => netSeats[s].length ? netSeats[s].map(p => p.name).join(' & ') : `${BOTS[netBot].name} bot`);
+  const meEntry = netSeats.flat().find(p => p.id === net.id);
+  myCars = meEntry ? meEntry.cars : [0, 1, 2, 3];
+  atk = msg.atk;
+  m = new Match(msg.mode, msg.seed);
+  listen(); wear = []; stage.cast(kinds, SIDES); stage.wipe(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
+  oppFormReady = false; oppReady = false; myLocked = false;
+  // Host submits CPU formation automatically when one side is CPU.
+  const bs = botSide();
+  if (bs >= 0 && net.isHost) net.send({ type: 'form', side: bs, form: choose(formsFor(bs))[0] });
+  const ms = mySide();
+  if (ms >= 0 && netSeats[ms][0]?.id === net.id) pickForms(ms);
+  else { phase = 'wait_form'; close(); hud(); }
+}
+
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
 function fresh() { bits = []; tape = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 })); }
-const label = t => friend() ? `Player ${t + 1}` : t ? BOTS[set.foe].name + ' bot' : 'You';
 
 function pickForms(t) {
-  phase = 'form'; picking = t; const v = turned(), list = formsFor(t), w = t ? 1 : -1; if (!list.some(([k]) => k === forms[t])) forms[t] = list[0][0]; if (!t) forms[1] = friend() ? formsFor(1)[0][0] : choose(formsFor(1))[0]; hud();
+  phase = 'form'; picking = t; oppFormReady = false; myLocked = false;
+  const v = turned(), list = formsFor(t), w = t ? 1 : -1;
+  if (!list.some(([k]) => k === forms[t])) forms[t] = list[0][0];
+  if (!online() && !friend()) forms[1 - t] = choose(formsFor(1 - t))[0];
+  else if (!online() && friend() && !t) forms[1] = formsFor(1)[0][0];
+  else if (online()) forms[1 - t] = formsFor(1 - t)[0][0];
+  hud();
   const show = k => { forms[t] = k; m.kickoff(...forms); fresh(); $('#menu').querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); };
   const view = v ? t ? '-232 -345 464 435' : '-232 -90 464 435' : t ? '-90 -232 435 464' : '-345 -232 435 464', ball = 26 * (atk ? 1 : -1);
   const sideCls = v ? (t ? 'opp-bottom' : 'opp-top') : (t ? 'opp-left' : 'opp-right');
-  menu(`<h2>${friend() ? `<small>${label(t)}</small>` : ''}${t === atk ? 'Attack' : 'Defend'}</h2><div class="forms">${list.map(([k, f]) => `<button data-k="${k}"><svg viewBox="${view}" shape-rendering="crispEdges" aria-hidden="true"><g transform="${v ? 'rotate(-90)' : ''}"><path d="M0-203V203M-330-203H330V203H-330ZM${330 * w}-136H${235 * w}V136H${330 * w}" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><circle r="71" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><path d="M${330 * w}-105V105" stroke="${T(t).c}" stroke-width="16"/><circle cx="${ball}" r="17" fill="#ebede9" stroke="#090a14" stroke-width="7"/>${f.at.map(([x, y]) => `<rect x="${(t ? -x : x) - 23}" y="${y - 23}" width="46" height="46" fill="${T(t).c}" stroke="#090a14" stroke-width="9"/>`).join('')}</g></svg><span><b>${f.name}</b><small>${f.note.join('<br>')}</small></span></button>`).join('')}</div><button class="main" id="play">Line up</button>`, `strip ${sideCls}`);
+  const head = online() || friend() ? `<small>${label(t)}</small>` : '';
+  menu(`<h2>${head}${t === atk ? 'Attack' : 'Defend'}</h2><div class="forms">${list.map(([k, f]) => `<button data-k="${k}"><svg viewBox="${view}" shape-rendering="crispEdges" aria-hidden="true"><g transform="${v ? 'rotate(-90)' : ''}"><path d="M0-203V203M-330-203H330V203H-330ZM${330 * w}-136H${235 * w}V136H${330 * w}" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><circle r="71" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><path d="M${330 * w}-105V105" stroke="${T(t).c}" stroke-width="16"/><circle cx="${ball}" r="17" fill="#ebede9" stroke="#090a14" stroke-width="7"/>${f.at.map(([x, y]) => `<rect x="${(t ? -x : x) - 23}" y="${y - 23}" width="46" height="46" fill="${T(t).c}" stroke="#090a14" stroke-width="9"/>`).join('')}</g></svg><span><b>${f.name}</b><small>${f.note.join('<br>')}</small></span></button>`).join('')}</div><button class="main" id="play">Line up</button>`, `strip ${sideCls}`);
   $('#menu').querySelectorAll('[data-k]').forEach(b => b.onclick = () => show(b.dataset.k)); show(forms[t]);
-  $('#play').onclick = () => { if (!t && friend()) return pickForms(1); m.kickoff(...forms); fresh(); close(); [440, 440, 880].forEach((f, i) => setTimeout(() => snd.tone(f * 2, f * 2, .15, i === 2 ? .4 : .12, 'square'), i * 160)); newTurn(); };
+  $('#play').onclick = () => {
+    if (online()) {
+      net.send({ type: 'form', form: forms[t] });
+      phase = 'wait_form';
+      close();
+      hud();
+      return;
+    }
+    if (!t && friend()) return pickForms(1);
+    kickoffPlay();
+  };
 }
 
-function newTurn() { debugReset(); m.startTurn(); stage.heal(.08); plans = [pre, []]; pre = []; if (m.fresh) { boxAge = 0; snd.tone(900, 300, .12, .4, 'triangle'); } if (!friend()) { const k = botUse(m, 1); if (k) { shout(POWERS[k].name, 1, true); snd.tone(500, 180, .3, .3, 'square'); } } snap = m.clone(); foePlan = null; aim(0, !!(drag && !drag.shift) || !!sel); }
+function kickoffPlay() {
+  m.kickoff(...forms); fresh(); close();
+  [440, 440, 880].forEach((f, i) => setTimeout(() => snd.tone(f * 2, f * 2, .15, i === 2 ? .4 : .12, 'square'), i * 160));
+  newTurn();
+}
+
+function newTurn() {
+  debugReset(); m.startTurn(); stage.heal(.08);
+  const mine = mySide();
+  plans = [[], []];
+  if (!friend()) plans[mine] = pre;
+  pre = [];
+  oppReady = false; myLocked = false;
+  if (m.fresh) { boxAge = 0; snd.tone(900, 300, .12, .4, 'triangle'); }
+  const bs = botSide();
+  if (bs >= 0) { const k = botUse(m, bs); if (k) { shout(POWERS[k].name, bs, true); snd.tone(500, 180, .3, .3, 'square'); } }
+  snap = m.clone(); foePlan = null;
+  aim(friend() ? 0 : mine, !!(drag && !drag.shift) || !!sel);
+}
+
 let snap = null, foePlan = null;
-function again() { if (!snap || !m || !/plan|show|play|rest/.test(phase) || m.winner !== null) return; const mine = plans; then = null; wait = 0; if (phase !== 'plan') foePlan = plans[1]; debugReset(); m = snap.clone(); listen(); m.resize(); fresh(); plans = [mine[0], []]; aim(0); }
+function again() { if (online() || !snap || !m || !/plan|show|play|rest/.test(phase) || m.winner !== null) return; const mine = plans, s = set.seat; then = null; wait = 0; if (phase !== 'plan') foePlan = plans[1 - s]; debugReset(); m = snap.clone(); listen(); m.resize(); fresh(); plans = [[], []]; plans[s] = mine[s]; aim(s); }
 const canPre = () => !friend() && (phase === 'play' || (phase === 'rest' && m?.scored === null));
-const readyCar = b => b && b.team === 0 && Math.hypot(b.vx, b.vy) < 40 && b.z <= 1;
+const readyCar = b => b && b.team === mySide() && (!online() || myCars.includes(b.i)) && Math.hypot(b.vx, b.vy) < 40 && b.z <= 1;
 const activePlans = () => phase === 'plan' ? plans[who] : pre;
 function aim(t, keep = false) { who = t; phase = 'plan'; left = TUNE.planTime; placing = false; spot = null; if (!keep) drag = sel = undo = null; hud(); }
-// Lets go of the car being aimed and puts back the aim it had before.
 function drop() { if (undo) activePlans()[undo.b.i] = undo.p; undo = drag = sel = null; hud(); }
 const hold = b => { sel = b; undo = { b, p: activePlans()[b.i] }; };
+
 function lock() {
-  if (phase !== 'plan') return; placing = false; drag = sel = spot = undo = null; snd.tone(300, 600, .2, .1, 'square');
+  if (phase !== 'plan') return;
+  placing = false; drag = sel = spot = undo = null; snd.tone(300, 600, .2, .1, 'square');
+  if (online()) {
+    myLocked = true; phase = 'wait_net';
+    net.send({ type: 'plan', turn: m.turn, plan: plans[mySide()].map(p => p || null) });
+    hud();
+    return;
+  }
   if (friend() && !who) { phase = 'pass'; hud(); menu(`<h2>Player 2 to aim</h2><p>Player 1’s arrows are hidden. Hand over, then start the clock.</p><button class="main" id="ready">Start</button>`); $('#ready').onclick = () => { close(); aim(1); }; return; }
-  phase = 'think'; hud(); const mine = ++asked;
+  phase = 'think'; hud(); const mine = ++asked, bs = botSide();
   setTimeout(async () => {
-    const plan = friend() ? null : foePlan || await thinkAsync(m, 1, set.foe); if (phase !== 'think' || mine !== asked) return; // they left, or started another match
-    if (plan) plans[1] = plan; phase = 'show'; later(REVEAL, () => { m.launch(plans); phase = 'play'; acc = 0; snd.rev(); kickOff(); });
+    const plan = bs < 0 ? null : foePlan || await thinkAsync(m, bs, set.foe);
+    if (phase !== 'think' || mine !== asked) return;
+    if (plan) plans[bs] = plan;
+    revealAndLaunch();
   }, 30);
 }
+
+function revealAndLaunch() {
+  phase = 'show'; hud();
+  later(REVEAL, () => { m.launch(plans); phase = 'play'; acc = 0; snd.rev(); kickOff(); hud(); });
+}
+
 const MUD = ['#5f4d32', '#7c6a41', '#4a7a3a'];
-// Dirt thrown up behind each hard launch.
 function kickOff() { for (const b of m.bobbles) { const v = Math.hypot(b.vx, b.vy); if (v < 220) continue; const n = calm ? 1 : Math.round(v / 130); for (let i = 0; i < n; i++) bits.push({ x: b.x - b.vx / v * 14 + rnd(-7, 7), y: b.y - b.vy / v * 14 + rnd(-7, 7), z: 2, vx: -b.vx * rnd(.1, .3) + rnd(-30, 30), vy: -b.vy * rnd(.1, .3) + rnd(-30, 30), vz: rnd(50, 130), c: choose(MUD), t: rnd(.35, .7), s: rnd(2, 4.5) }); } }
+
 function over() {
   const goal = m.scored, r = m.settle(); phase = 'rest'; if (goal !== null || r === 'end') { pre = []; drag = sel = undo = null; } hud();
   if (goal !== null) { atk = 1 - goal; film = { goal: reel }; goalBoard(goal); snd.crowd(1); snd.thud(1); shake = calm ? 0 : 10; flash = calm ? 0 : .35; wave(m.ball.x, m.ball.y, 1); puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 60, 260); } else if (r === 'golden') shout('Next goal wins', undefined, true);
-  const next = () => r === 'end' ? ended() : goal !== null ? pickForms(0) : newTurn();
+  const next = () => {
+    if (r === 'end') return ended();
+    if (goal !== null) {
+      if (online()) {
+        const bs = botSide();
+        if (bs >= 0 && net.isHost) net.send({ type: 'form', side: bs, form: choose(formsFor(bs))[0] });
+        const ms = mySide();
+        if (ms >= 0 && netSeats[ms][0]?.id === net.id) pickForms(ms);
+        else { phase = 'wait_form'; close(); hud(); }
+      } else pickForms(friend() ? 0 : set.seat);
+      return;
+    }
+    newTurn();
+  };
   later(goal !== null ? 2.25 : r === 'golden' ? 1.4 : .25, goal !== null && !calm && tape.length > 20 ? () => replay(next) : next);
 }
+
+// Longer replays: show ~2.6s of build-up before the goal and ~0.95s after so the ball settles in the net.
 function replay(next) {
-  phase = 'replay'; const end = tape.at(-1).t; film = { t: Math.max(tape[0].t, film.goal - 1.15), end: Math.min(end, film.goal + .4), goal: film.goal, m: m.clone(), looks: looks.map(l => ({ ...l })), next, i: 0 }; film.m.say = null;
-  const s = document.createElement('span'), o = $('#shout'); s.textContent = 'Replay'; o.className = 'replay'; o.replaceChildren(s); hud();
+  phase = 'replay'; const end = tape.at(-1).t;
+  film = { t: Math.max(tape[0].t, film.goal - 2.6), end: Math.min(end, film.goal + .95), goal: film.goal, m: m.clone(), looks: looks.map(l => ({ ...l })), next, i: 0 };
+  film.m.say = null;
+  const s = document.createElement('span'), o = $('#shout'); s.textContent = 'Replay · Tap to skip'; o.className = 'replay'; o.replaceChildren(s); hud();
 }
 function cutFilm() { if (!film) return; const f = film.next; $('#shout').replaceChildren(); film = null; f(); }
 function roll(dt) {
-  const f = film, was = f.m.ball; f.t += dt * (f.t > f.goal - .45 && f.t < f.goal + .1 ? .35 : .65); if (f.t >= f.end) return cutFilm(); while (f.i < tape.length - 2 && tape[f.i + 1].t <= f.t) f.i++;
+  const f = film, was = f.m.ball;
+  f.t += dt * (f.t > f.goal - .55 && f.t < f.goal + .2 ? .42 : .78);
+  if (f.t >= f.end) return cutFilm();
+  while (f.i < tape.length - 2 && tape[f.i + 1].t <= f.t) f.i++;
   const a = tape[f.i], b = tape[f.i + 1], k = clamp((f.t - a.t) / Math.max(.001, b.t - a.t), 0, 1), x = was.x, y = was.y, on = f.on; f.on = true;
   f.m.all.forEach((q, i) => { for (const p of ['x', 'y', 'z', 'vx', 'vy', 'r']) q[p] = a.at[i][p] + (b.at[i][p] - a.at[i][p]) * k; const l = f.looks[i], A = a.looks[i], B = b.looks[i]; Object.assign(l, A); l.yaw = A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * k; });
   if (on) stage.roll(f.m.ball.x - x, f.m.ball.y - y);
 }
+
 function ended() {
-  phase = 'menu'; const w = m.winner, side = t => `<div class="${t === w ? 'won' : ''}" style="--c:${T(t).c}"><canvas class="face"></canvas><span>${T(t).club}<small>${label(t)}</small></span><b>${m.score[t]}</b></div>`;
-  menu(`<h1>${friend() ? label(w) + ' wins' : w ? 'You lose' : 'You win'}</h1><div class="final">${side(0)}${side(1)}</div><p>Full time after ${m.turn} turn${m.turn > 1 ? 's' : ''}</p><div class="acts"><button id="home">Change match</button><button class="main" id="again">Play again</button></div>`, 'end');
-  $('#menu').querySelectorAll('.face').forEach((c, t) => face(c, kinds[t])); $('#again').onclick = start; $('#home').onclick = teams;
+  phase = 'menu'; const w = m.winner;
+  const side = t => `<div class="${t === w ? 'won' : ''}" style="--c:${T(t).c}">${clubBadge(kinds[t], T(t).c, T(t).d)}<canvas class="face"></canvas><span>${T(t).club}<small>${label(t)}</small></span><b>${m.score[t]}</b></div>`;
+  const heading = online() ? (w === mySide() ? 'You win' : 'You lose') : friend() ? label(w) + ' wins' : w === set.seat ? 'You win' : 'You lose';
+  const acts = online()
+    ? `<button id="home">Leave room</button><button class="main" id="again">Back to lobby</button>`
+    : `<button id="home">Match lobby</button><button class="main" id="again">Play again</button>`;
+  menu(`<h1>${heading}</h1><div class="final">${side(0)}${side(1)}</div><p>Full time after ${m.turn} turn${m.turn > 1 ? 's' : ''}</p><div class="acts">${acts}</div>`, 'end');
+  $('#menu').querySelectorAll('.face').forEach((c, t) => face(c, kinds[t]));
+  $('#again').onclick = () => { if (online()) net.send({ type: 'lobby' }); else start(); };
+  $('#home').onclick = () => { if (online()) { net.leave(); title(); } else lobby(); };
 }
-function menu(html, how = '') { const el = $('#menu'), had = el.contains(document.activeElement), off = !m || phase === 'menu'; el.className = how; el.innerHTML = `<div>${html}</div>`; el.hidden = false; el.scrollTop = 0; $('#board').hidden = $('#corner').hidden = off; $('#dock').hidden = off || phase === 'form'; $('#hint').hidden = true; el.onpointerdown = () => snd.wake(); if (had) el.querySelector('.main')?.focus(); }
+
+// --- Network event handler ---
+function onNet(msg) {
+  if (msg.type === 'err') { netNotice = msg.text; if (phase === 'menu') { if (online()) lobby(); else onlineMenu(); } else shout(msg.text, undefined, true); return; }
+  if (msg.type === 'disconnected') { netNotice = 'Disconnected from room'; m = null; title(); return; }
+  if (msg.type === 'opp_left') { netNotice = 'Opponent left the room'; phase = 'menu'; then = null; lobby(); return; }
+  if (msg.type === 'room') { netNotice = ''; if (phase === 'menu' || phase === 'end') lobby(); return; }
+  if (msg.type === 'match_start') { startOnline(msg); return; }
+  if (msg.type === 'opp_form') { oppFormReady = true; hud(); return; }
+  if (msg.type === 'kickoff') { forms = msg.forms; kickoffPlay(); return; }
+  if (msg.type === 'power') {
+    if (m && m.use(msg.side, msg.at)) {
+      if (msg.kind === 'swap') shake = 6;
+      if (msg.side !== mySide()) shout(POWERS[msg.kind].name, msg.side, true);
+      spent(msg.kind);
+    }
+    return;
+  }
+  if (msg.type === 'player_ready') { oppReady = true; hud(); return; }
+  if (msg.type === 'need_bot') {
+    thinkAsync(m, msg.side, netBot).then(plan => net.send({ type: 'bot_plan', turn: msg.turn, plan: plan.map(p => p || null) }));
+    return;
+  }
+  if (msg.type === 'launch') {
+    plans = msg.plans.map(p => (p || []).map(v => v || undefined));
+    revealAndLaunch();
+  }
+}
+
+function menu(html, how = '') { const el = $('#menu'), had = el.contains(document.activeElement), off = !m || phase === 'menu'; el.className = how; el.innerHTML = `<div>${html}</div>`; el.hidden = false; el.scrollTop = 0; $('#board').hidden = $('#corner').hidden = off; $('#dock').hidden = off || phase === 'form' || phase === 'wait_form'; $('#hint').hidden = true; el.onpointerdown = () => snd.wake(); if (had) el.querySelector('.main')?.focus(); }
 function close() { $('#menu').hidden = true; $('#board').hidden = $('#corner').hidden = $('#dock').hidden = false; }
 const opts = (key, l) => `<div class="row">${l.map(([k, a, b]) => `<button data-s="${key}" data-k="${k}" aria-pressed="${set[key] === k}">${a}${b ? `<small>${b}</small>` : ''}</button>`).join('')}</div>`;
-function choices() { const all = $('#menu').querySelectorAll('[data-s]'); all.forEach(b => b.onclick = () => { const { s, k } = b.dataset; set[s] = k; if (s === 'side' && !m) kinds = [k, k === 'hatch' ? 'beetle' : 'hatch']; all.forEach(o => { if (o.dataset.s === s) o.setAttribute('aria-pressed', o === b); }); save(); tools(); }); }
-function title() {
-  phase = 'menu'; then = null; $('#shout').replaceChildren();
-  menu(`<div class="top">${CREST}<div><h1>Bobble Cars</h1><button class="main" id="play">Play</button></div></div><fieldset><legend>Aiming</legend>${opts('aim', [['drag', 'Drag', 'Pull an arrow out of a car'], ['click', 'Click to aim', 'Pick a car, then a spot']])}</fieldset>
-  <details id="powers"><summary>How to play and power-ups</summary><p>Aim all four cars, then both teams move at once. Two grass stripes of aim is full power. To cancel an aim, bring it back to the car.</p><p>Drive into a box on the halfway line to win a power-up for next turn. You hold one at a time.</p><dl>${Object.entries(POWERS).map(([k, p]) => `<div>${icon(k)}<dt>${p.name}</dt><dd>${p.text}</dd></div>`).join('')}</dl></details>`, 'title');
-  choices(); $('#play').onclick = () => { lockLandscape(); teams(); };
+function choices(after) {
+  const all = $('#menu').querySelectorAll('[data-s]');
+  all.forEach(b => b.onclick = () => {
+    const { s, k } = b.dataset; set[s] = k;
+    all.forEach(o => { if (o.dataset.s === s) o.setAttribute('aria-pressed', o === b); });
+    save(); tools(); after?.(s, k);
+  });
 }
-function teams() {
+
+function title() {
+  if (online()) net.leave();
+  phase = 'menu'; then = null; m = null; $('#shout').replaceChildren();
+  const note = netNotice ? `<p class="notice">${netNotice}</p>` : '';
+  menu(`<div class="top">${CREST}<div class="brand"><small class="sub">Car Football League</small><h1>Bobble Cars</h1><div class="cta"><button class="main" id="play">Play Match</button><button id="online">Online Room</button></div></div></div>${note}<fieldset><legend>Aiming</legend>${opts('aim', [['drag', 'Drag', 'Pull an arrow out of a car'], ['click', 'Click to aim', 'Pick a car, then a spot']])}</fieldset><fieldset class="gap"><legend>Ball</legend>${opts('ball', Object.entries(BALLS).map(([k, b]) => [k, b.name, b.note]))}</fieldset>
+  <details id="powers"><summary>How to play and power-ups</summary><p>Aim all four cars, then both teams move at once. Two grass stripes of aim is full power. To cancel an aim, bring it back to the car.</p><p>Drive into a box on the halfway line to win a power-up for next turn. You hold one at a time.</p><dl>${Object.entries(POWERS).map(([k, p]) => `<div>${icon(k)}<dt>${p.name}</dt><dd>${p.text}</dd></div>`).join('')}</dl></details>`, 'title');
+  netNotice = '';
+  choices((s, k) => { if (s === 'ball') stage.setBall(k); });
+  $('#play').onclick = () => { lockLandscape(); offSeat = -1; lobby(); };
+  $('#online').onclick = () => { lockLandscape(); onlineMenu(); };
+}
+
+function onlineMenu(prefill = '') {
   phase = 'menu'; then = null;
-  menu(`<h2>Pick your club</h2><div class="clubs">${Object.entries(SIDES).map(([k, s]) => `<button data-s="side" data-k="${k}" style="--c:${s.c}" aria-pressed="${set.side === k}"><canvas class="face"></canvas><span><b>${s.club}</b><i>${s.name}</i><small>${s.note}</small></span></button>`).join('')}</div><div class="match"><fieldset><legend>Match</legend>${opts('mode', Object.entries(MODES).map(([k, q]) => [k, q.name, `${q.goals} goal${q.goals > 1 ? 's' : ''}, ${q.turns} turns`]))}</fieldset><fieldset><legend>Against</legend>${opts('foe', [...Object.entries(BOTS).map(([k, b]) => [k, b.name, 'Bot']), ['friend', 'Friend', '2 players']])}</fieldset></div><div class="acts"><button id="back">Back</button><button class="main" id="play">Kick off</button></div>`, 'teams');
-  $('#menu').querySelectorAll('.clubs button').forEach(b => face(b.firstChild, b.dataset.k)); choices(); $('#back').onclick = title; $('#play').onclick = () => { lockLandscape(); start(); };
+  const note = netNotice ? `<p class="notice">${netNotice}</p>` : '';
+  menu(`<h2>Online Room</h2><p class="lead">Create a room and share the code, or join a friend's lobby.</p>${note}
+    <div class="netform">
+      <label>Your name<input id="pname" maxlength="16" value="${set.name.replace(/"/g, '')}" placeholder="Player"></label>
+      <div class="netsplit">
+        <div class="netbox">
+          <h3>Host a match</h3>
+          <p>Start a fresh room and pick your side.</p>
+          <button class="main" id="create">Create room</button>
+        </div>
+        <div class="netbox">
+          <h3>Join with code</h3>
+          <input id="rcode" maxlength="4" value="${prefill.toUpperCase()}" placeholder="ABCD" autocomplete="off">
+          <button class="main" id="join">Join room</button>
+        </div>
+      </div>
+    </div>
+    <div class="acts"><button id="back">Back</button></div>`, 'online');
+  const getName = () => { const v = ($('#pname').value || '').trim() || 'Player'; set.name = v; save(); return v; };
+  $('#create').onclick = async () => {
+    $('#create').disabled = true; netNotice = '';
+    try { await net.create(getName(), set.side, set.mode); } catch (e) { netNotice = e.message; onlineMenu($('#rcode').value); }
+  };
+  $('#join').onclick = async () => {
+    const code = ($('#rcode').value || '').trim().toUpperCase();
+    if (code.length < 3) { netNotice = 'Enter a 4-letter room code'; onlineMenu(code); return; }
+    $('#join').disabled = true; netNotice = '';
+    try { await net.join(code, getName(), set.side); } catch (e) { netNotice = e.message; onlineMenu(code); }
+  };
+  $('#back').onclick = () => { netNotice = ''; title(); };
+}
+
+// Clean Bobble-League-style split lobby: empty slots on entry, arrow team switcher, players bar at bottom, 1v1 & 2vCPU.
+function lobby() {
+  phase = 'menu'; then = null;
+  const isNet = online(), r = net.room;
+  const clubs = isNet ? r.clubs : (offSeat === 1 ? [set.oppSide, set.side] : [set.side, set.oppSide]);
+  const curMode = isNet ? r.mode : set.mode;
+  const curBot = isNet ? r.bot : set.foe;
+  const mySeat = isNet ? net.side : offSeat;
+  const pLeft = isNet ? r.players.filter(p => p.seat === 0) : (offSeat === 0 ? [{ name: 'You', me: true }] : friend() ? [{ name: 'Player 1', me: true }] : []);
+  const pRight = isNet ? r.players.filter(p => p.seat === 1) : (offSeat === 1 ? [{ name: 'You', me: true }] : friend() ? [{ name: 'Player 2', me: true }] : []);
+  const bench = isNet ? r.players.filter(p => p.seat === -1) : (offSeat === -1 && !friend() ? [{ name: 'You', me: true }] : []);
+  const hasCpu = isNet ? (pLeft.length === 0 || pRight.length === 0) : !friend();
+
+  const sidePanel = (s, club, list) => {
+    const C = SIDES[club];
+    const tag = s === 0 ? 'Home · Left' : 'Away · Right';
+    const isMine = isNet ? mySeat === s : (friend() || offSeat === s);
+    const canCycle = isNet ? (mySeat === s || net.isHost) : true;
+    const cpuLabel = list.length === 0 && (isNet ? (pLeft.length + pRight.length > 0) : offSeat >= 0 && !friend())
+      ? `${BOTS[curBot === 'friend' ? 'normal' : curBot].name} CPU`
+      : '';
+    const seatsHtml = list.length
+      ? list.map((p, idx) => `<span class="pill${p.id === net.id || p.me ? ' me' : ''}">${p.name}${list.length === 2 ? ` · ${idx ? 'Cars 3-4' : 'Cars 1-2'}` : ''}${p.ready ? ' ✓' : ''}</span>`).join('')
+      : (cpuLabel ? `<span class="pill empty">${cpuLabel}</span>` : '');
+    const joinBtn = isNet
+      ? (mySeat === s
+          ? `<button class="seatbtn" data-seat="-1">Leave side</button>`
+          : list.length < 2 ? `<button class="seatbtn" data-seat="${s}">${list.length === 1 ? 'Join co-op (2vCPU)' : `Join ${s ? 'Right' : 'Left'}`}</button>` : '')
+      : (!friend()
+          ? (offSeat === s ? `<button class="seatbtn" data-seat="-1">Leave side</button>` : `<button class="seatbtn" data-seat="${s}">Join ${s ? 'Right' : 'Left'}</button>`)
+          : '');
+    return `<section class="side${isMine ? ' mine' : ''}" style="--c:${C.c}">
+      <header><span>${tag}</span><div class="slots">${seatsHtml}</div></header>
+      <div class="carousel">
+        <button class="arr" data-step="${s}" data-dir="-1"${canCycle ? '' : ' disabled'} aria-label="Previous club">◀</button>
+        <div class="show" style="--c:${C.c}">
+          ${clubBadge(club, C.c, C.d)}
+          <canvas class="face" data-club="${club}"></canvas>
+          <div><b>${C.club}</b><i>${C.name}</i><small>${C.note}</small></div>
+        </div>
+        <button class="arr" data-step="${s}" data-dir="1"${canCycle ? '' : ' disabled'} aria-label="Next club">▶</button>
+      </div>
+      ${joinBtn}
+    </section>`;
+  };
+
+  const head = isNet
+    ? `<div class="lhead"><h2>Match Lobby</h2><div class="roombar"><span class="code">Room <b>${r.code}</b></span><button id="copy">Copy link</button></div></div>`
+    : `<div class="lhead"><h2>Match Lobby</h2><div class="modebar"><button data-offmode="bot" aria-pressed="${!friend()}">vs CPU</button><button data-offmode="friend" aria-pressed="${friend()}">Local 2P</button></div></div>`;
+
+  const note = netNotice ? `<p class="notice">${netNotice}</p>` : '';
+  const matchTag = isNet
+    ? (pLeft.length === 2 && pRight.length === 0 || pRight.length === 2 && pLeft.length === 0 ? '2vCPU Co-op' : pLeft.length > 0 && pRight.length > 0 ? `${pLeft.length}v${pRight.length} Online` : pLeft.length + pRight.length === 1 ? '1vCPU' : 'Pick a side to play')
+    : (friend() ? 'Local 2 Players' : offSeat >= 0 ? '1vCPU' : 'Pick Left or Right below');
+
+  const playersBar = `<div class="bench"><b>Players</b><div class="plist">${
+    bench.length
+      ? bench.map(p => `<span class="pill${p.id === net.id || p.me ? ' me' : ''}">${p.name}</span>`).join('')
+      : `<span class="muted">Everyone seated</span>`
+  }</div><span class="mtag">${matchTag}</span></div>`;
+
+  const modeRow = isNet && !net.isHost
+    ? `<p class="linfo">${MODES[curMode].name} (${MODES[curMode].goals}g · ${MODES[curMode].turns}t)${hasCpu ? ` · ${BOTS[curBot].name} CPU` : ''} · Waiting for host</p>`
+    : `<div class="lopts"><fieldset><legend>Match</legend><div class="row">${Object.entries(MODES).map(([k, q]) => `<button data-lmode="${k}" aria-pressed="${curMode === k}">${q.name}<small>${q.goals}g</small></button>`).join('')}</div></fieldset>${
+        hasCpu ? `<fieldset><legend>CPU</legend><div class="row">${Object.entries(BOTS).map(([k, b]) => `<button data-lbot="${k}" aria-pressed="${(curBot === 'friend' ? 'normal' : curBot) === k}">${b.name}</button>`).join('')}</div></fieldset>` : ''
+      }</div>`;
+
+  const readyToStart = isNet ? (net.isHost && (pLeft.length > 0 || pRight.length > 0)) : (friend() || offSeat >= 0);
+  const me = isNet ? net.me : null;
+  const mainBtn = isNet
+    ? (net.isHost
+        ? `<button class="main" id="play"${readyToStart ? '' : ' disabled'}>${readyToStart ? 'Kick off' : 'Join a side first'}</button>`
+        : `<button class="main" id="ready"${mySeat >= 0 ? '' : ' disabled'}>${me?.ready ? 'Not ready' : 'Ready up'}</button>`)
+    : `<button class="main" id="play"${readyToStart ? '' : ' disabled'}>${readyToStart ? 'Kick off' : 'Pick a side'}</button>`;
+
+  menu(`${head}${note}<div class="split2">${sidePanel(0, clubs[0], pLeft)}${sidePanel(1, clubs[1], pRight)}</div>${playersBar}${modeRow}<div class="acts"><button id="back">${isNet ? 'Leave room' : 'Back'}</button>${mainBtn}</div>`, 'lobby');
+
+  idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map(c => {
+    const k = c.dataset.club, p = makeIdlePreview(k, SIDES[k].c, SIDES[k].d);
+    p.tick(c, .016, calm);
+    return { c, p };
+  });
+
+  $('#menu').querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
+    const s = Number(b.dataset.step), dir = Number(b.dataset.dir);
+    const cur = CLUB_KEYS.indexOf(clubs[s]);
+    const next = CLUB_KEYS[(cur + dir + CLUB_KEYS.length) % CLUB_KEYS.length];
+    if (isNet) { net.send({ type: 'club', side: s, club: next }); if (s === mySeat) { set.side = next; save(); } return; }
+    if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) set.side = next; else set.oppSide = next;
+    save(); lobby();
+  });
+
+  $('#menu').querySelectorAll('[data-seat]').forEach(b => b.onclick = () => {
+    const s = Number(b.dataset.seat);
+    if (isNet) { net.send({ type: 'seat', side: s }); return; }
+    offSeat = s; if (s >= 0) { set.seat = s; save(); } lobby();
+  });
+
+  $('#menu').querySelectorAll('[data-lmode]').forEach(b => b.onclick = () => {
+    if (isNet) net.send({ type: 'mode', mode: b.dataset.lmode });
+    else { set.mode = b.dataset.lmode; save(); lobby(); }
+  });
+  $('#menu').querySelectorAll('[data-lbot]').forEach(b => b.onclick = () => {
+    if (isNet) net.send({ type: 'bot', level: b.dataset.lbot });
+    else { set.foe = b.dataset.lbot; save(); lobby(); }
+  });
+  $('#menu').querySelectorAll('[data-offmode]').forEach(b => b.onclick = () => {
+    set.foe = b.dataset.offmode === 'friend' ? 'friend' : (BOTS[set.foe] ? set.foe : 'normal');
+    save(); lobby();
+  });
+
+  if (isNet) {
+    $('#copy').onclick = () => {
+      const url = `${location.origin}${location.pathname}?room=${r.code}`;
+      navigator.clipboard?.writeText(url).then(() => { $('#copy').textContent = 'Copied!'; setTimeout(() => { if ($('#copy')) $('#copy').textContent = 'Copy link'; }, 1400); }).catch(() => prompt('Share this link:', url));
+    };
+    if ($('#play')) $('#play').onclick = () => { lockLandscape(); net.send({ type: 'start' }); };
+    if ($('#ready')) $('#ready').onclick = () => net.send({ type: 'ready', ready: !me?.ready });
+    $('#back').onclick = () => { net.leave(); title(); };
+  } else {
+    $('#back').onclick = title;
+    $('#play').onclick = () => { lockLandscape(); start(); };
+  }
 }
 
 function hud() {
-  if (!m) return; const on = phase === 'plan', aimed = on ? aimedCount() : 0; [0, 1].forEach(t => $('#s' + t).textContent = m.score[t]); $('#turn').textContent = m.golden ? 'Golden' : `${Math.max(1, m.turn)}/${MODES[m.mode].turns}`; $('#box').textContent = !m.turn ? 'Turns' : m.fresh ? 'New box' : `Box in ${m.untilBox}`;
-  const go = $('#go'); go.disabled = !on; go.classList.toggle('all', on && aimed === 4); go.textContent = !on ? 'Ready' : aimed === 4 ? 'Go! 4/4' : aimed > 0 ? `Ready ${aimed}/4` : 'Ready';
-  ticks(); const bot = !friend(); [0, 1].forEach(t => { const b = $('#p' + t), k = m.hand[t], p = POWERS[k], mine = t === who && !(t && bot), now = mine && on && p; b.disabled = !now; b.className = 'power' + (p ? ' has' : '') + (!mine ? ' alt' : ''); b.setAttribute('aria-pressed', !!(now && placing)); b.innerHTML = `${icon(k)}<span><b>${p ? now && placing ? p.use === 'bobble' ? k === 'moveplayer' ? 'Tap any car' : 'Tap your car' : p.aim ? 'Place & turn' : 'Tap pitch' : p.name : 'No power-up'}</b><small>${p ? p.text : t && bot ? '' : 'Hit a box to win one'}</small></span>${now ? placing ? '<em>Cancel</em>' : '<em>Use<i> (P)</i></em>' : ''}`; });
+  if (!m) return;
+  const on = phase === 'plan', aimed = on ? aimedCount() : 0;
+  [0, 1].forEach(t => $('#s' + t).textContent = m.score[t]);
+  $('#turn').textContent = m.golden ? 'Golden' : `${Math.max(1, m.turn)}/${MODES[m.mode].turns}`;
+  $('#box').textContent = !m.turn ? 'Turns' : m.fresh ? 'New box' : `Box in ${m.untilBox}`;
+  const go = $('#go'), total = online() ? myCars.length : 4;
+  go.disabled = !on;
+  go.classList.toggle('all', on && aimed === total);
+  go.textContent = phase === 'wait_net' ? 'Locked' : !on ? 'Ready' : aimed === total ? `Go! ${total}/${total}` : aimed > 0 ? `Ready ${aimed}/${total}` : 'Ready';
+  ticks();
+  const bs = botSide();
+  [0, 1].forEach(t => {
+    const b = $('#p' + t), k = m.hand[t], p = POWERS[k];
+    const mine = t === who && t !== bs && (!online() || t === mySide());
+    const now = mine && on && p;
+    b.disabled = !now; b.className = 'power' + (p ? ' has' : '') + (!mine ? ' alt' : '');
+    b.setAttribute('aria-pressed', !!(now && placing));
+    b.innerHTML = `${icon(k)}<span><b>${p ? now && placing ? p.use === 'bobble' ? k === 'moveplayer' ? 'Tap any car' : 'Tap your car' : p.aim ? 'Place & turn' : 'Tap pitch' : p.name : 'No power-up'}</b><small>${p ? p.text : !mine ? '' : 'Hit a box to win one'}</small></span>${now ? placing ? '<em>Cancel</em>' : '<em>Use<i> (P)</i></em>' : ''}`;
+  });
   const h = $('#hint'); let msg = '';
-  if (on && placing && m.hand[who]) { const k = m.hand[who], p = POWERS[k]; msg = p.use === 'bobble' ? (k === 'moveplayer' ? `Tap any car for ${p.name}` : `Tap one of your cars for ${p.name}`) : p.aim ? `Drag on the pitch to place & aim ${p.name}` : `Tap the pitch to place ${p.name}`; }
+  if (phase === 'wait_form') msg = 'Formation locked — waiting for opponent…';
+  else if (phase === 'wait_net') msg = 'Moves locked — waiting for opponent…';
+  else if (online() && phase === 'form' && oppFormReady) msg = 'Opponent is lined up — pick your formation';
+  else if (online() && on && oppReady) msg = 'Opponent is ready!';
+  else if (on && placing && m.hand[who]) { const k = m.hand[who], p = POWERS[k]; msg = p.use === 'bobble' ? (k === 'moveplayer' ? `Tap any car for ${p.name}` : `Tap one of your cars for ${p.name}`) : p.aim ? `Drag on the pitch to place & aim ${p.name}` : `Tap the pitch to place ${p.name}`; }
   else if (on && m.turn <= 1 && aimed === 0) msg = set.aim === 'click' ? 'Tap a car, then tap where to aim it (up to 4)' : 'Drag any of your 4 cars to aim, then tap Ready';
   h.textContent = msg; h.hidden = !msg;
 }
 function ticks() { const on = phase === 'plan', n = on ? Math.max(0, Math.ceil(left)) : 0, c = $('#clock'); c.textContent = on ? n : ''; c.className = on && n <= 5 ? 'low' : ''; }
 function tools() { for (const [id, i, t, tip] of [['aimode', set.aim, set.aim === 'drag' ? 'Drag aim' : 'Click aim', 'Switch between dragging and clicking to aim'], ['turnit', 'turn', 'Rotate', 'Rotate the pitch'], ['mute', snd.on ? 'sound' : 'mute', snd.on ? 'Sound on' : 'Sound off', 'Turn sound on or off'], ['quit', 'menu', 'Menu', 'Leave the match']]) { const b = $('#' + id); b.innerHTML = `${icon(i)}<span>${t}</span>`; b.title = tip; b.setAttribute('aria-label', t); } }
 function spent(k) { placing = false; spot = null; snd.tone(500, 1000, .3, .2, 'square'); const p = POWERS[k]; if (p.resets) left = TUNE.planTime; hud(); }
-const usePower = () => { snd.wake(); const k = m?.hand[who]; if (phase !== 'plan' || !k) return; if (undo) drop(); if (POWERS[k].use === 'now') { if (m.use(who)) { if (k === 'swap') shake = 6; spent(k); } } else { placing = !placing; sel = spot = null; hud(); } };
-$('#p0').onclick = () => who || usePower(); $('#p1').onclick = () => who && usePower();
+const usePower = () => {
+  snd.wake(); const k = m?.hand[who]; if (phase !== 'plan' || !k) return;
+  if (undo) drop();
+  if (POWERS[k].use === 'now') {
+    if (online()) { net.send({ type: 'power', kind: k, at: {} }); return; }
+    if (m.use(who)) { if (k === 'swap') shake = 6; spent(k); }
+  } else { placing = !placing; sel = spot = null; hud(); }
+};
+$('#p0').onclick = () => who === 0 && usePower(); $('#p1').onclick = () => who === 1 && usePower();
 $('#go').onclick = () => { snd.wake(); if (phase === 'plan') drop(); lock(); }; $('#mute').onclick = () => { snd.wake(); snd.on = !snd.on; tools(); }; $('#aimode').onclick = () => { drop(); set.aim = set.aim === 'drag' ? 'click' : 'drag'; save(); tools(); }; $('#quit').onclick = title; $('#turnit').onclick = () => { set.turned = !turned(); drop(); save(); if (phase === 'form') pickForms(picking); };
 let wasTurned = turned(); addEventListener('resize', () => { if (turned() !== wasTurned) { wasTurned = turned(); if (phase === 'form') pickForms(picking); } });
-// A clicked button gives the keyboard back to the game; one reached with Tab keeps it.
 $('#ui').addEventListener('click', e => { if (e.detail) document.activeElement?.blur?.(); });
 addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' '; if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || on === 'SELECT' || go && /BUTTON|SUMMARY|INPUT|TEXTAREA/.test(on)) return;
@@ -151,10 +517,9 @@ addEventListener('keydown', e => {
 const near = (e, any, onlyReady = false) => {
   const [gx, gy] = stage.world(e), [bx, by] = stage.world(e, 14);
   let best = null, d = Math.max(e.pointerType === 'mouse' ? 38 : 44, (e.pointerType === 'mouse' ? 30 : 50) / stage.scale);
-  for (const b of m.bobbles) { const q = Math.min(Math.hypot(b.x - gx, b.y - gy), Math.hypot(b.x - bx, b.y - by)); if ((any || b.team === who) && (!onlyReady || readyCar(b)) && q < d) { d = q; best = b; } }
+  for (const b of m.bobbles) { const q = Math.min(Math.hypot(b.x - gx, b.y - gy), Math.hypot(b.x - bx, b.y - by)); if ((any || canControl(b)) && (!onlyReady || readyCar(b)) && q < d) { d = q; best = b; } }
   return best;
 };
-// Drag length sets how far a car rolls: one 55-unit grass stripe is half its longest run, two is all of it. A plan's length is launch speed (0..1), and the two aren't in proportion.
 const DEAD = 10, HALFWAY = 55, FULL = 110, LEAST = 36, top = b => TUNE.launch * (b.big ? TUNE.bighead.launch : 1);
 function rollOf(v) { const { drag: d, rub: r } = TUNE.bobble; return d < .001 ? r ? v * v / 2 / r : v : r ? v / d - r / d / d * Math.log1p(v * d / r) : v / d; }
 const floorOf = b => Math.min(.4, LEAST / rollOf(top(b)));
@@ -162,7 +527,6 @@ function powerOf(b, d) {
   if (d < DEAD) return 0; if (d >= FULL) return 1; const least = floorOf(b), part = d < HALFWAY ? least + (.5 - least) * (d - DEAD) / (HALFWAY - DEAD) : d / FULL, v = top(b), far = part * rollOf(v);
   let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const q = (lo + hi) / 2; if (rollOf(v * q) < far) lo = q; else hi = q; } return hi;
 }
-// The other way round, for drawing any plan, including the bot's.
 function dragOf(b, l) { const v = top(b), part = Math.min(1, rollOf(v * l) / rollOf(v)), least = floorOf(b); return part >= .5 ? part * FULL : part > least ? DEAD + (part - least) / (.5 - least) * (HALFWAY - DEAD) : DEAD * part / least; }
 const setAim = (b, e, direct, ox, oy) => {
   const [x, y] = stage.world(e);
@@ -176,10 +540,18 @@ const setAim = (b, e, direct, ox, oy) => {
   if (had !== !!list[b.i]) hud();
 };
 canvas.onpointerdown = e => { if (phase === 'replay') return cutFilm(); snd.wake(); const preAim = canPre(); if ((phase !== 'plan' && !preAim) || drag || e.button > 0) return; const [x, y] = stage.world(e), k = m.hand[who]; canvas.setPointerCapture(e.pointerId);
-  if (!preAim && DBG.move) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
-  if (!preAim && placing) { if (POWERS[k].use === 'bobble') { const b = near(e, k === 'moveplayer'); if (b && m.use(who, { i: b.i, team: b.team })) spent(k); } else spot = { x, y, a: who ? Math.PI : 0, down: true }; return; }
+  if (!preAim && DBG.move && !online()) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
+  if (!preAim && placing) {
+    if (POWERS[k].use === 'bobble') {
+      const b = near(e, k === 'moveplayer');
+      if (b) {
+        if (online()) net.send({ type: 'power', kind: k, at: { i: b.i, team: b.team } });
+        else if (m.use(who, { i: b.i, team: b.team })) spent(k);
+      }
+    } else spot = { x, y, a: who ? Math.PI : 0, down: true };
+    return;
+  }
   const on = set.aim === 'click' && sel ? null : near(e, false, preAim), b = on || (preAim ? (readyCar(sel) ? sel : null) : sel); if (!b) return; if (b !== sel) snd.tone(400, 500, .12, .06, 'square');
-  // Click to aim: the first click picks a car, the next sets its arrow. Holding the first and dragging works too.
   if (set.aim === 'click') { if (on) hold(b); else setAim(b, e, true); drag = { b, x, y, id: e.pointerId, moved: !on, direct: true, on: !!on, click: true }; return; }
   hold(b);
   const tapAim = !on && e.pointerType === 'mouse';
@@ -190,13 +562,19 @@ canvas.onpointermove = e => { const preAim = canPre(); if (phase !== 'plan' && !
   if (!drag && sel && set.aim === 'click' && e.pointerType === 'mouse') setAim(sel, e, true);
   if (!drag || e.pointerId !== drag.id) return; if (drag.shift) { drag.b.x = clamp(x, -AX + 30, AX - 30); drag.b.y = clamp(y, -AY + 30, AY - 30); return; } if (Math.hypot(x - drag.x, y - drag.y) > (drag.click ? 14 : 4)) drag.moved = true; if (!drag.moved) return;
   setAim(drag.b, e, drag.direct, drag.x, drag.y); };
-canvas.onpointerup = e => { if (drag && e.pointerId !== drag.id) return; if (drag?.shift) snap = m.clone(); if (drag && !drag.shift && !drag.on && !drag.moved && (phase === 'plan' || canPre())) setAim(drag.b, e, true, drag.x, drag.y); if (drag && (!drag.click || drag.moved)) { undo = null; if (drag.click) sel = null; } drag = null; if (phase === 'plan' && placing && spot?.down) { const k = m.hand[who]; if (m.use(who, spot)) spent(k); else { spot = null; snd.tone(160, 100, .4, .2, 'square'); } } };
+canvas.onpointerup = e => { if (drag && e.pointerId !== drag.id) return; if (drag?.shift) snap = m.clone(); if (drag && !drag.shift && !drag.on && !drag.moved && (phase === 'plan' || canPre())) setAim(drag.b, e, true, drag.x, drag.y); if (drag && (!drag.click || drag.moved)) { undo = null; if (drag.click) sel = null; } drag = null;
+  if (phase === 'plan' && placing && spot?.down) {
+    const k = m.hand[who];
+    if (m.canPlace(k, spot.x, spot.y)) {
+      if (online()) { net.send({ type: 'power', kind: k, at: { x: spot.x, y: spot.y, a: spot.a } }); placing = false; spot = null; hud(); }
+      else if (m.use(who, spot)) spent(k);
+    } else { spot = null; snd.tone(160, 100, .4, .2, 'square'); }
+  } };
 canvas.onpointercancel = e => { spot = null; if (drag && e.pointerId === drag.id) { if (drag.shift) drag = null; else drop(); } };
 
-function debugFlip() { DBG.on = !DBG.on; $tip(); if (!DBG.on) { DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { again, shut: debugFlip, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan') return; m.hand[who] = k; if (snap) snap.hand[who] = k; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
+function debugFlip() { DBG.on = !DBG.on; $tip(); if (!DBG.on) { DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { again, shut: debugFlip, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan' || online()) return; m.hand[who] = k; if (snap) snap.hand[who] = k; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
 $('#fps').onclick = debugFlip;
 
-// Sizes #ui and says how much of the screen the HUD takes, top and bottom. Only measured again when the window, the way round, or the formation strip changes.
 let bars = null; document.fonts?.ready.then(() => { bars = null; });
 function room() {
   const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form', lock = portraitLock();
@@ -220,14 +598,14 @@ function draw() {
     stage.sync(m, looks, men.length, T, { dt: frameDt, clock, calm, pops, boxAge });
     if (m && phase !== 'replay') {
       const beat = calm ? 0 : Math.sin(clock * 8) * 1.5; for (const y of [-BOX_Y, BOX_Y]) stage.ring(0, y, 19, '#ebede9', 2, 12, .7);
-      for (const b of men) { const unAimed = phase === 'plan' && b.team === who && !plans[who][b.i]; stage.ring(b.x, b.y, b.r + 6, T(b.team).c, unAimed ? 3.5 : 2.5, 0, unAimed ? .95 : .75); }
+      for (const b of men) { const mine = canControl(b), unAimed = phase === 'plan' && mine && !plans[who][b.i]; stage.ring(b.x, b.y, b.r + 6, T(b.team).c, unAimed ? 3.5 : 2.2, 0, unAimed ? .95 : mine ? .75 : .45); }
       if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5);
       if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = b.team === who && (sel === b || k && POWERS[k].use === 'bobble') || k === 'moveplayer'; if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
       if (canPre() && sel) stage.ring(sel.x, sel.y, sel.r + 11 + beat, '#efe8d5', 3);
       const aiming = (drag && !drag.shift ? drag.b : null) || ((phase === 'plan' || canPre()) ? sel : null);
       if (aiming && !placing) { stage.ring(aiming.x, aiming.y, HALFWAY, '#efe8d5', 1.5, 16, .35); stage.ring(aiming.x, aiming.y, FULL, '#efe8d5', 1.5, 0, .24); }
-      if (phase === 'plan' || phase === 'show') for (const b of m.bobbles) { const p = plans[b.team][b.i], l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who)) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock); }
-      if (canPre()) for (const b of m.bobbles) { if (b.team !== 0) continue; const p = pre[b.i], l = p && Math.hypot(...p); if (l > .04) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(0).c, clock); }
+      if (phase === 'plan' || phase === 'wait_net' || phase === 'show') for (const b of m.bobbles) { const p = plans[b.team][b.i], l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who)) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock); }
+      if (canPre()) for (const b of m.bobbles) { if (b.team !== mySide()) continue; const p = pre[b.i], l = p && Math.hypot(...p); if (l > .04) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(mySide()).c, clock); }
       if (!calm) for (const [x, y, t, w] of waves) stage.ring(x, y, 12 + 190 * t, '#efe8d5', 5 * w + 1, 0, Math.exp(-t * 4) * w * .8);
     }
     const k = m && placing && spot && m.hand[who]; stage.preview(k, spot?.x, spot?.y, spot?.a, k && m.canPlace(k, spot.x, spot.y)); stage.bits(bits);
@@ -251,14 +629,23 @@ function frame(now) {
 
 function tick(dt) {
   frameDt = dt; clock += dt; boxAge += dt; lights(dt); shake = Math.max(0, shake - dt * 22); flash = Math.max(0, flash - dt * 1.4); pace += (1 - pace) * Math.min(1, dt * 7); if (phase === 'replay' && film) roll(dt); waves = waves.map(([x, y, t, w]) => [x, y, t + dt, w]).filter(w => w[2] < 1.2);
+  if (phase === 'menu' && idleCars.length && !$('#menu').hidden && $('#menu').className === 'lobby') {
+    for (const item of idleCars) if (item.c.isConnected) item.p.tick(item.c, dt, calm);
+  }
   if (phase === 'plan') { const a = Math.ceil(left); if (!DBG.freeze && !portraitLock()) left -= dt; if (Math.ceil(left) !== a) { ticks(); if (left < 5) snd.tone(880, 880, .12, .05, 'square'); } if (left <= 0) lock(); }
   const live = () => phase === 'play' || phase === 'rest' && m.scored !== null;
-  if (live()) { const go = dt * DBG.speed * pace; acc += go; reel += go; const had = m.box; while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(); stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP); if (end && phase === 'play') over(); } if (had && !m.box) hud(); if (phase === 'play' || film && reel < film.goal + .5) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) }); while (tape.length && tape[0].t < reel - 3) tape.shift(); }
+  if (live()) {
+    const go = dt * DBG.speed * pace; acc += go; reel += go; const had = m.box;
+    while (acc >= STEP && live()) { acc -= STEP; debugTrail(m); const x = m.ball.x, y = m.ball.y, end = m.step(); stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP); if (end && phase === 'play') over(); }
+    if (had && !m.box) hud();
+    if (phase === 'play' || film && reel < film.goal + 1.0) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) });
+    while (tape.length && tape[0].t < reel - 7.5) tape.shift();
+  }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
   if (m) m.bobbles.forEach((b, i) => {
-    const l = looks[i], v = Math.hypot(b.vx, b.vy), qp = canPre() && !b.team ? pre[b.i] : null, p = plans[b.team][b.i], shown = p && (phase === 'show' || phase === 'plan' && b.team === who), to = shown ? Math.atan2(p[1], p[0]) : qp && v < 25 ? Math.atan2(qp[1], qp[0]) : null;
+    const l = looks[i], v = Math.hypot(b.vx, b.vy), qp = canPre() && b.team === mySide() ? pre[b.i] : null, p = plans[b.team][b.i], shown = p && (phase === 'show' || (phase === 'plan' || phase === 'wait_net') && b.team === who), to = shown ? Math.atan2(p[1], p[0]) : qp && v < 25 ? Math.atan2(qp[1], qp[0]) : null;
     l.steer = 0; l.roll = 0; l.fwd = 1;
-    if (to !== null && (phase === 'plan' || phase === 'show' || qp && v < 25)) {
+    if (to !== null && (phase === 'plan' || phase === 'wait_net' || phase === 'show' || qp && v < 25)) {
       const d = Math.atan2(Math.sin(to - l.yaw), Math.cos(to - l.yaw)), step = clamp(d * 7, -6.5, 6.5) * dt;
       l.yaw += step; l.w = 0;
       if (Math.abs(d) > .04) { l.steer = clamp(d * .9, -.52, .52); l.roll = clamp(-step / Math.max(dt, .001) * .04, -.2, .2); }
@@ -273,7 +660,6 @@ function tick(dt) {
       }
     }
     l.yaw += l.w * dt; l.w *= Math.exp(-2.2 * dt); l.arm = Math.max(0, l.arm - dt * 3); l.spin = (l.spin + dt * (phase === 'play' ? 10 + v * .06 : 4)) % TAU; l.lean = l.lean < .02 ? 0 : l.lean * Math.exp(-2.5 * dt);
-    // Rock back while the arrows show, throw the weight forward off the line, then level out as it slows.
     if (phase === 'show' && shown) l.way = to; else if (v > 20) l.way = Math.atan2(b.vy, b.vx);
     const tilt = calm || b.z > 0 ? 0 : phase === 'show' && shown ? -.1 * Math.hypot(...p) : phase === 'play' ? .16 * Math.min(1, v / TUNE.launch) : 0; l.tilt += (tilt - l.tilt) * Math.min(1, dt * 12);
     l.prec += dt * 14; l.tum = b.z > 0 ? l.tum + dt * 7 : 0; Object.assign(l, { speed: v, air: b.z > 0, big: !!b.big, ghost: !!b.ghost, still: v < 15 && b.z <= 0 && phase !== 'play', phase, power: shown ? Math.hypot(...p) : 0, calm });
@@ -287,5 +673,7 @@ function tick(dt) {
 
 window.headknock = { get m() { return m; }, get phase() { return phase; }, get plans() { return plans; }, get sel() { return sel; }, stage, hud, set left(v) { left = v; } };
 addEventListener('pointerdown', () => snd.wake(), { once: true, capture: true });
-tools(); title();
+tools();
+const joinCode = new URLSearchParams(location.search).get('room');
+if (joinCode) onlineMenu(joinCode); else title();
 requestAnimationFrame(frame);

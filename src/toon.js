@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export { THREE };
 export const INK = '#090a14';
 
-export const RAMP = new THREE.DataTexture(new Uint8Array([105, 185, 255]), 3, 1, THREE.RedFormat);
+export const RAMP = new THREE.DataTexture(new Uint8Array([102, 152, 206, 255]), 4, 1, THREE.RedFormat);
 RAMP.minFilter = RAMP.magFilter = THREE.NearestFilter; RAMP.needsUpdate = true;
 
 export const toon = (color = '#ffffff', o = {}) => new THREE.MeshToonMaterial({ color, gradientMap: RAMP, ...o });
@@ -59,13 +59,15 @@ export function lamps(scene) {
 }
 
 let snap = null;
-// Renders a group once on a clear background and returns a canvas. Faces three-quarters towards the viewer.
-export function snapshot(group, w = 120, h = 90, size = 44) {
-  if (!snap) { const r = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }), scene = new THREE.Scene(); lamps(scene).sun.position.set(-60, 200, 160); snap = { r, scene, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 600) }; }
-  const { r, scene, cam } = snap, a = w / h; Object.assign(cam, { left: -size / 2 * a, right: size / 2 * a, top: size / 2, bottom: -size / 2 }); cam.updateProjectionMatrix(); cam.position.set(0, 130, 200); cam.lookAt(0, 8, 0);
-  r.setSize(w, h, false); group.rotation.y = -.6; scene.add(group); r.render(scene, cam); scene.remove(group);
-  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(r.domElement, 0, 0); return c;
+// Renders a group onto a target 2D canvas (or a new one). Faces three-quarters towards the viewer.
+export function renderThumb(group, target, w = 160, h = 110, size = 42) {
+  if (!snap) { const r = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }), scene = new THREE.Scene(); lamps(scene).sun.position.set(-70, 210, 170); snap = { r, scene, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 600) }; }
+  const { r, scene, cam } = snap, a = w / h; Object.assign(cam, { left: -size / 2 * a, right: size / 2 * a, top: size / 2, bottom: -size / 2 }); cam.updateProjectionMatrix(); cam.position.set(0, 118, 210); cam.lookAt(0, 7, 0);
+  r.setSize(w, h, false); group.rotation.y = -.56; scene.add(group); r.render(scene, cam); scene.remove(group);
+  const c = target || document.createElement('canvas'); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
+  const ctx = c.getContext('2d'); ctx.clearRect(0, 0, w, h); ctx.drawImage(r.domElement, 0, 0); return c;
 }
+export const snapshot = (group, w = 160, h = 110, size = 42) => renderThumb(group, null, w, h, size);
 
 // Splits long triangles until no edge is over `max`, so a panel has enough points to crumple. Shared edges split alike, so no cracks open.
 export function refine(geo, max) {

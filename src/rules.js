@@ -5,8 +5,8 @@ export const TUNE = {
   launch: 600,             // top launch speed
   bobble: { r: 17.5, mass: 1, drag: .8, rub: 170, bounce: .5 },
   ball: { r: 13.5, mass: .42, drag: .62, rub: 18, bounce: .82 },
-  // side-spin on the ball: how much a glancing hit gives, the most it can have, how much it bends a roll, how much it pushes off a wall, how fast it fades
-  spin: { grip: .7, top: 24, curve: .015, wall: .35, fade: .9 },
+  // side-spin on the ball: how much a glancing hit gives, the most it can have, how much it bends a roll, how much it bends a wall bounce, how fast it fades
+  spin: { grip: .7, top: 24, curve: .015, wall: .22, fade: .9 },
   boost: { least: 640, times: 2, top: 950 },
   hit: 1.75,               // how springy knocks are: 1 dead, 2 perfectly bouncy
   // corner bumpers: half width, how far they stick out, height, how far a gentle touch pops out, how much of a hard hit comes back, fastest exit
@@ -159,7 +159,12 @@ export class Match {
   bounce(b, nx, ny, gap, spring, corner = null) {
     b.x += nx * gap; b.y += ny * gap; if (gap > .01) this.busy = true; const v = b.vx * nx + b.vy * ny; if (v >= 0) return;
     const out = spring(-v); b.vx += nx * (out - v); b.vy += ny * (out - v);
-    if (b.spin) { const S = TUNE.spin, side = clamp(b.spin * b.r * S.wall, v * .6, -v * .6); b.vx -= ny * side; b.vy += nx * side; b.spin *= .6; }
+    if (b.spin) {
+      const cap = Math.hypot(b.vx, b.vy), S = TUNE.spin, side = clamp(b.spin * b.r * S.wall, v * .45, -v * .45);
+      b.vx -= ny * side; b.vy += nx * side; b.spin *= .55;
+      const now = Math.hypot(b.vx, b.vy);
+      if (now > cap && now > .01) { const k = cap / now; b.vx *= k; b.vy *= k; }
+    }
     this.say?.(corner ? 'bumper' : 'wall', { x: b.x - nx * b.r, y: b.y - ny * b.r, hit: -v, b, corner });
   }
   round(b, x, y, r, e) { const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || .01, gap = r + b.r - d; if (gap > 0) this.bounce(b, dx / d, dy / d, gap, v => v * e); }
