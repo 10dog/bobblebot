@@ -33,6 +33,7 @@ export default {
   fetch(req, env) {
     if (new URL(req.url).pathname !== '/bobblecars/ws') return env.ASSETS.fetch(req);
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Not found', { status: 404 });
-    return env.ROOMS.get(env.ROOMS.idFromName('all')).fetch(req);
+    // Named after the published version, so an update never lands on a server still running old code.
+    return env.ROOMS.get(env.ROOMS.idFromName(env.VERSION.id)).fetch(req);
   },
 };
