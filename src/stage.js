@@ -191,9 +191,9 @@ function tower(sx, sz) {
 export class Stage {
   constructor(canvas) {
     this.canvas = canvas; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); r.setPixelRatio(1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    const s = this.scene = new THREE.Scene(); s.background = new THREE.Color('#0d0f16'); this.root = new THREE.Group(); s.add(this.root); Object.assign(this, lamps(this.root));
+    const s = this.scene = new THREE.Scene(); s.background = new THREE.Color('#0d0f16'); this.root = new THREE.Group(); s.add(this.root); Object.assign(this, lamps(this.root, { sky: ['#8094bd', '#2d3028', .56], sun: ['#e6e0cc', .74] }));
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -440, right: 440, top: 440, bottom: -440, near: 100, far: 1400 }); this.sun.shadow.normalBias = 1.2;
-    this.spots = Array.from({ length: SPOTS }, () => { const l = new THREE.SpotLight('#ffe2ad', 1.15, 0, .27, .35, 0); this.root.add(l, l.target); return l; });
+    this.spots = Array.from({ length: SPOTS }, () => { const l = new THREE.SpotLight('#ffe4aa', 1.85, 0, .3, .55, 0); this.root.add(l, l.target); return l; });
     this.ground = canvasOf(GX * 2, GY * 2); this.img = paintGround(); this.clean = canvasOf(GX * 2, GY * 2); this.clean.putImageData(this.img, 0, 0); this.ground.putImageData(this.img, 0, 0); this.map = texture(this.ground.canvas);
     const turf = new THREE.Mesh(new THREE.PlaneGeometry(GX * 2, GY * 2).rotateX(-Math.PI / 2), toon('#ffffff', { map: this.map })); turf.receiveShadow = true; turf.renderOrder = -2;
     const cinder = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2000).rotateX(-Math.PI / 2), toon('#2b2c2f')); cinder.position.y = -3; cinder.renderOrder = -3;
@@ -258,24 +258,19 @@ export class Stage {
   take(k, make) { const d = this.pool[k][this.used[k]++] ?? (() => { const d = make(); this.pool[k].push(d); this.decals.add(d); return d; })(); d.visible = true; return d; }
   ring(x, y, r, c, w = 2, dash = 0, a = 1) { const d = this.take('ring', () => decal(FLAT)); d.geometry = ringGeo(Math.min(1, Math.round(w / r * 40) / 40 || .025), dash); d.position.set(x, .6, y); d.scale.set(r, 1, r); d.material.color.set(c); d.material.opacity = a; }
   // From `from` to `to` units out from (x, y) along the angle.
-  arrow(x, y, ang, from, to, c, clock = 0) {
+  arrow(x, y, ang, from, to, c, clock = 0, a = 1) {
     const d = this.take('arrow', () => { const g = new THREE.Group(), t = texture(this.tick); t.wrapS = THREE.RepeatWrapping; g.add(decal(FLAT, { color: INK }), decal(HEAD, { color: INK }), decal(FLAT, { map: t }), decal(HEAD)); g.children.forEach((q, i) => { q.renderOrder = i < 2 ? -.6 : -.5; q.position.y = i < 2 ? .8 : 1; }); return g; });
     const k = this.mobile ? 1.25 : 1, [bs, bh, s, h] = d.children, neck = Math.max(from + 2, to - 15 * k), len = neck - from; d.position.set(x, 0, y); d.rotation.y = -ang; s.position.x = from; s.scale.set(len + 1, 1, 9 * k); bs.position.x = from - 2; bs.scale.set(len + 3, 1, 13 * k); h.position.x = neck; h.scale.set(16 * k, 1, 25 * k); bh.position.x = neck - 2; bh.scale.set(22 * k, 1, 34 * k);
-    s.material.color.set(c); h.material.color.set(c); s.material.map.repeat.x = len / 16; s.material.map.offset.x = -clock * 2.2 % 1;
-  }
-  // A pointer floating over a car, drawn on the overlay so nothing hides it.
-  pin(x, y, z, c) {
-    const [px, py] = P(x, y, z), [ax] = P(x - 9, y, z), [bx, by] = P(x + 9, y, z), s = Math.max(6, Math.hypot(bx - ax, by - P(x - 9, y, z)[1]) / 2), g = this.g;
-    g.beginPath(); g.moveTo(px - s, py - s); g.lineTo(px + s, py - s); g.lineTo(px, py + s * .7); g.closePath(); g.lineJoin = 'round'; g.lineWidth = Math.max(3, s * .5); g.strokeStyle = INK; g.stroke(); g.fillStyle = c; g.fill();
+    s.material.color.set(c); h.material.color.set(c); s.material.opacity = h.material.opacity = a; bs.material.opacity = bh.material.opacity = a * .9; s.material.map.repeat.x = len / 16; s.material.map.offset.x = -clock * 2.2 % 1;
   }
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 
   draw({ shake = 0, flash = 0, spots, clock, hype, dt = 0 }) {
-    const j = () => (Math.random() * 2 - 1) * shake; this.root.position.set(j(), 0, j()); this.sky.intensity = 1.35 + flash * 5;
-    this.spots.forEach((l, i) => { const [x, y] = spots[i]; l.position.set(x * 1.6, 420, y * 1.8); l.target.position.set(x, 0, y); });
+    const j = () => (Math.random() * 2 - 1) * shake; this.root.position.set(j(), 0, j()); this.sky.intensity = .56 + flash * 4.5;
+    this.spots.forEach((l, i) => { const [x, y] = spots[i]; l.position.set(x * 1.45, 390, y * 1.65); l.target.position.set(x, 0, y); });
     for (const n of this.nets) n.step(dt, this.bodies);
-    if (this.crowd && (this.beat ^= 1)) { const { seats, bodies, heads, signs } = this.crowd, A = bodies.instanceMatrix.array, B = heads.instanceMatrix.array; seats.forEach((s, i) => { const up = s.h * 7 % 1 < .1 + hype * .9 ? Math.max(0, Math.sin(clock * (4 + s.h * 6) + s.h * 40)) * (1 + hype * 5) : 0; A[i * 16 + 13] = s.y + 5.5 + up; B[i * 16 + 13] = s.y + 13.5 + up; }); bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
-      for (const { q, y, h } of signs) q.position.y = y + Math.sin(clock * (2 + h + hype * 9) + h * 20) * (1 + hype * 5); }
+    if (this.crowd && (this.beat ^= 1)) { const { seats, bodies, heads, signs } = this.crowd, A = bodies.instanceMatrix.array, B = heads.instanceMatrix.array; seats.forEach((s, i) => { const active = s.h * 7 % 1 < .34 + hype * .66, wave = Math.sin(clock * (2.6 + s.h * 4.2 + hype * 3.5) + s.h * 40), up = active ? Math.max(0, wave) * (1.4 + hype * 4.8) : 0; A[i * 16 + 13] = s.y + 5.5 + up; B[i * 16 + 13] = s.y + 13.5 + up; }); bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
+      for (const { q, y, h } of signs) q.position.y = y + Math.sin(clock * (1.8 + h * 1.4 + hype * 8) + h * 20) * (1.3 + hype * 4.6); }
     this.r.render(this.scene, cam);
   }
 }

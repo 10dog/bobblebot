@@ -1,5 +1,14 @@
 # Patch Notes
 
+## 2026-12-26 — Stadium lighting, two new clubs, hidden enemy power-ups, and mobile polish
+- Added two new car clubs: Bypass Saloons (Saloon) and Greenlane 4x4s (4x4).
+- Opponent power-ups are now hidden until activated (both in the HUD and on crate pickup).
+- Moved your power-up card to the top-left to keep the pitch larger, and added an optional Next Car button (`Left thumb`, `Right thumb`, or `Off`).
+- Replaced the always-on yellow pointers over cars with a subtle ring on your selected car and quiet dashed ground rings for your own cars during co-op planning (with softer arrows for teammates).
+- Rebalanced night-stadium lighting so the sweeping floodlights show on the pitch again, added subtle grass/dirt flecks while driving, varied car idle rhythms, added launch wheelspin during countdown, and made the crowd react to big hits.
+- Compacted mobile landscape menus (title, online, and match lobby) so they fit without scrolling.
+- Reason: Restored stadium atmosphere and subtlety, hid opponent power-up info, and made phone play comfortable without scrolling or reaching across the screen.
+
 ## 2026-12-26 — Clearer online teams
 - Online, your own cars have a yellow ring and pointer.
 - Your teammate's arrows show as soon as they place them. Opponents still can't see them.

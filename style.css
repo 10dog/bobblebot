@@ -41,21 +41,32 @@ body:not(.tuning) #fps{display:none}
 #corner svg{width:18px;height:18px;flex:none}
 @container (width < 1380px){#corner span{display:none}#corner button{width:44px;padding:0}}
 
-/* Power-up, clock, Ready, power-up */
-#dock{position:absolute;left:10px;right:10px;bottom:12px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:end}
-#p0{justify-self:end}
-#start{display:flex;height:68px;box-shadow:4px 4px 0 var(--ink)}
-#clock{width:68px;display:grid;place-items:center;font:400 46px/1 var(--num);background:var(--ink);color:var(--cream);border:3px solid var(--brass);border-right:0}
+/* Power-up (top-left), opponent mystery pill (top-right below corner), clock + Ready (bottom) */
+#dock{position:absolute;inset:0;pointer-events:none}
+#dock>*{pointer-events:auto}
+#start{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;height:62px;box-shadow:4px 4px 0 var(--ink)}
+#clock{width:64px;display:grid;place-items:center;font:400 44px/1 var(--num);background:var(--ink);color:var(--cream);border:3px solid var(--brass);border-right:0}
 #clock.low{background:var(--red)}
-#go{min-width:160px;height:100%;font-size:38px;border-color:var(--ink);box-shadow:none}
+#go{min-width:154px;height:100%;font-size:36px;border-color:var(--ink);box-shadow:none}
 #go.all:not(:disabled){background:var(--glow);box-shadow:inset 0 0 0 3px var(--green)}
 #go:disabled{background:#8d8463;color:#2b2a22}
 #go:active:not(:disabled){transform:none;background:var(--cream)}
-.power{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;text-align:left;width:min(290px,100%);height:76px;padding:4px 8px;overflow:hidden;border-left:10px solid var(--c)}
-.power svg{width:44px;height:44px;padding:5px;background:var(--green);color:var(--glow)}
-.power b{display:block;font-weight:400;font-size:23px;line-height:1}
-.power small{font-size:16px;line-height:1;margin-top:3px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.power em{position:absolute;right:5px;top:5px;font-style:normal;font-size:18px;line-height:1;background:var(--red);color:#fff;padding:3px 7px}
+#nextcar{position:absolute;bottom:10px;display:flex;align-items:center;justify-content:center;gap:7px;height:52px;padding:0 14px;background:var(--green);color:var(--cream);font-size:21px;box-shadow:3px 3px 0 var(--ink)}
+#nextcar:hover{background:var(--felt)}
+#nextcar svg{width:18px;height:18px;flex:none;color:var(--glow)}
+#ui.cb-left #nextcar{left:12px}
+#ui.cb-right #nextcar{right:12px}
+.power{position:absolute;display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;align-items:center;text-align:left;overflow:hidden;border-left:9px solid var(--c)}
+.power.mine{top:8px;left:10px;width:min(264px,32cqw);height:62px;padding:3px 8px}
+.power.alt{top:58px;right:10px;width:auto;height:38px;min-height:38px;grid-template-columns:24px auto;gap:6px;padding:2px 10px 2px 6px;border-left-width:6px;pointer-events:none;background:rgba(20,24,28,.88);color:var(--cream)}
+.power.alt:not(.has){display:none}
+.power.alt svg{width:24px;height:24px;padding:2px;background:var(--green);color:var(--glow)}
+.power.alt b{font-size:18px}
+.power.alt small{display:none}
+.power svg{width:38px;height:38px;padding:4px;background:var(--green);color:var(--glow)}
+.power b{display:block;font-weight:400;font-size:21px;line-height:1}
+.power small{font-size:15px;line-height:1;margin-top:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.power em{position:absolute;right:5px;top:4px;font-style:normal;font-size:16px;line-height:1;background:var(--red);color:#fff;padding:2px 6px}
 .power em i{font-style:normal}
 .power:not(.has){background:var(--green);color:var(--cream)}
 .power:not(.has) svg{background:none;color:var(--soft)}
@@ -209,9 +220,10 @@ dd{margin:0;color:var(--faded);font-size:18px;line-height:1.05}
 /* Tall screens: cards above Ready, small buttons along the bottom edge. */
 #ui.w860:not(.h460){
   #corner{top:auto;bottom:8px;right:50%;transform:translateX(50%)}
-  #dock{bottom:64px;grid-template-columns:1fr 1fr;gap:10px;justify-items:center}
-  .power{width:100%}
-  #start{grid-area:2/1/3/3;height:58px}
+  #start{bottom:62px;height:56px}
+  #nextcar{bottom:62px;height:48px}
+  .power.mine{top:74px;left:10px;width:min(240px,46cqw);height:58px}
+  .power.alt{top:74px;right:10px;height:36px}
   #menu{padding:14px}
   .match{grid-template-columns:1fr;gap:12px}
 }
@@ -299,7 +311,7 @@ dd{margin:0;color:var(--faded);font-size:18px;line-height:1.05}
   .forms button{grid-template-columns:40px minmax(0,1fr);gap:5px}
 }
 
-/* Mobile landscape: corner-tucked HUD leaves the full pitch height open */
+/* Mobile landscape: corner-tucked HUD leaves the full pitch height open, and all menus fit without scrolling */
 #ui.mob{
   #board{top:max(2px,var(--sat));left:50%;transform:translateX(-50%);height:36px;border-width:2px;box-shadow:0 0 0 2px var(--ink),3px 4px 0 var(--ink)}
   .team{gap:5px;padding:0 4px;border-bottom-width:4px}
@@ -315,46 +327,83 @@ dd{margin:0;color:var(--faded);font-size:18px;line-height:1.05}
   #hint{top:calc(max(2px,var(--sat)) + 40px);font-size:15px;padding:2px 10px}
   #shout.small{padding-top:44px}
   #shout.small span{font-size:20px;padding:4px 10px}
-  #dock{left:max(6px,var(--sal));right:max(6px,var(--sar));bottom:max(5px,var(--sab));display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
-  #start{order:3;height:44px;margin-left:auto;box-shadow:3px 3px 0 var(--ink)}
+  #start{left:auto;right:max(6px,var(--sar));bottom:max(5px,var(--sab));transform:none;height:44px;box-shadow:3px 3px 0 var(--ink)}
   #clock{width:42px;font-size:28px;border-width:2px;border-right:0}
-  #go{min-width:106px;font-size:24px;padding:2px 10px;border-width:2px}
-  .power{order:1;width:auto;max-width:176px;height:44px;min-height:44px;grid-template-columns:30px minmax(0,1fr);gap:6px;padding:2px 8px 2px 4px;border-width:2px;border-left-width:7px;box-shadow:2px 2px 0 var(--ink)}
-  .power svg{width:30px;height:30px;padding:3px}
-  .power b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:34px}
-  .power small{display:none}
-  .power em{font-size:13px;padding:2px 4px;top:3px;right:3px}
-  .power:not(.has){opacity:.62;max-width:124px}
-  .power:not(.has) b{padding-right:0;font-size:15px}
-  .power.alt{position:fixed;top:max(3px,var(--sat));left:max(6px,var(--sal));height:34px;min-height:34px;max-width:150px;order:0;pointer-events:none}
-  .power.alt svg{width:24px;height:24px;padding:2px}
-  .power.alt b{font-size:15px;padding-right:0}
-  .power.alt:not(.has){display:none}
-  #menu{padding:max(6px,var(--sat)) max(10px,var(--sar)) max(6px,var(--sab)) max(10px,var(--sal))}
-  #menu>div{padding:12px 14px}
-  #menu.title .top{grid-template-columns:84px 1fr;gap:14px;margin-bottom:8px}
-  h1{font-size:48px}
-  h2{font-size:24px}
-  #menu.title #play{min-height:46px;margin-top:8px;font-size:28px}
-  #menu.lobby>div{padding:10px 12px}
-  .lhead{margin-bottom:6px}
-  .split{gap:6px;margin-bottom:8px}
-  .side{padding:7px;gap:6px}
-  .show{grid-template-columns:32px 76px minmax(0,1fr);gap:6px;min-height:60px;padding:3px 6px}
-  .show .badge{width:32px;height:36px}
-  .show .face{width:76px;height:52px}
-  .show b{font-size:19px}
-  .show i,.show small{font-size:13px}
-  .pick button{min-height:42px;padding:2px 1px;font-size:13px}
-  .pick .badge{width:18px;height:20px}
-  .cta button{min-height:44px;font-size:22px}
-  .cta .main{font-size:26px}
+  #go{min-width:104px;font-size:24px;padding:2px 10px;border-width:2px}
+  #nextcar{bottom:max(5px,var(--sab));height:44px;min-height:44px;padding:0 10px;font-size:17px;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
+  #nextcar svg{width:15px;height:15px}
+  &.cb-left #nextcar{left:max(6px,var(--sal));right:auto}
+  &.cb-right #nextcar{left:auto;right:calc(max(6px,var(--sar)) + 154px)}
+  .power.mine{top:max(3px,var(--sat));left:max(6px,var(--sal));width:auto;max-width:min(184px,calc(50cqw - 140px));height:38px;min-height:38px;grid-template-columns:28px minmax(0,1fr);gap:6px;padding:2px 8px 2px 4px;border-width:2px;border-left-width:6px;box-shadow:2px 2px 0 var(--ink)}
+  .power.mine svg{width:28px;height:28px;padding:3px}
+  .power.mine b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:32px}
+  .power.mine small{display:none}
+  .power.mine em{font-size:12px;padding:2px 4px;top:3px;right:3px}
+  .power.mine:not(.has){opacity:.68;max-width:min(126px,calc(50cqw - 140px))}
+  .power.mine:not(.has) b{padding-right:0;font-size:14px}
+  .power.alt{top:calc(max(3px,var(--sat)) + 40px);right:max(6px,var(--sar));height:28px;min-height:28px;padding:1px 7px 1px 4px;border-width:2px;border-left-width:5px;box-shadow:2px 2px 0 var(--ink)}
+  .power.alt svg{width:20px;height:20px;padding:2px}
+  .power.alt b{font-size:14px}
+  #menu{padding:max(4px,var(--sat)) max(8px,var(--sar)) max(4px,var(--sab)) max(8px,var(--sal))}
+  #menu>div{padding:8px 12px;border-width:3px;box-shadow:inset 0 0 0 3px var(--cream),inset 0 0 0 5px var(--green),5px 5px 0 var(--ink)}
+  #menu.title>div{width:min(740px,100%);padding:8px 12px}
+  #menu.title .tgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px;align-items:center}
+  #menu.title .top{grid-template-columns:68px 1fr;gap:10px;margin-bottom:0}
+  #menu.title .tsets fieldset.gap{margin-top:5px}
+  #menu.title details{margin-top:6px;border-top-width:2px}
+  #menu.title summary{min-height:30px;font-size:16px}
+  #menu.title .row button{min-height:34px;padding:2px 4px;font-size:16px}
+  #menu.title .row small{display:none}
+  h1{font-size:40px}
+  h2{font-size:22px}
+  .brand .sub{font-size:13px;letter-spacing:1px}
+  .cta{gap:6px;margin-top:8px}
+  .cta button{min-height:38px;font-size:19px;padding:2px 8px}
+  .cta .main{font-size:22px}
+  #menu.online>div{width:min(640px,100%);padding:8px 12px}
+  #menu.online .lead{margin:2px 0 6px!important;font-size:16px}
+  .netform label{font-size:16px;margin-bottom:6px}
+  .netform input{font-size:20px;padding:4px 8px;margin-top:2px}
   .netsplit{gap:8px}
-  .match{gap:12px}
-  legend{font-size:17px;margin-bottom:2px}
-  .row{gap:6px}
-  .acts{margin-top:8px}
-  .acts .main{min-height:42px;font-size:24px}
+  .netbox{gap:4px;padding:7px 9px}
+  .netbox h3{font-size:20px}
+  .netbox p{font-size:14px}
+  .netbox .main{min-height:36px;font-size:20px}
+  #menu.lobby>div{width:min(860px,100%);padding:7px 10px}
+  .lhead{margin-bottom:5px}
+  .modebar button,.roombar button{min-height:30px;padding:2px 8px;font-size:16px}
+  .roombar .code{padding:3px 8px;font-size:17px}
+  .split2{gap:8px;margin-bottom:5px}
+  .side{padding:5px 7px;gap:4px;border-top-width:6px}
+  .side header{padding-bottom:3px;min-height:22px}
+  .side header>span{font-size:13px}
+  .pill{padding:1px 6px;font-size:14px}
+  .carousel{grid-template-columns:28px minmax(0,1fr) 28px;gap:5px}
+  .arr{width:28px;min-width:28px;height:46px;min-height:36px;font-size:18px}
+  .show{grid-template-columns:28px 62px minmax(0,1fr);gap:5px;min-height:48px;padding:2px 5px}
+  .show .badge{width:28px;height:32px}
+  .show .face{width:62px;height:42px}
+  .show b{font-size:17px}
+  .show i{font-size:13px;margin:0}
+  .show small{display:none}
+  .seatbtn{min-height:32px;padding:2px 6px;font-size:16px}
+  .bench{padding:4px 8px;margin-bottom:5px;gap:6px}
+  .bench>b,.muted,.mtag{font-size:15px}
+  .lopts{gap:10px}
+  .lopts button{min-height:32px;padding:2px 4px;font-size:15px}
+  .lopts button small{font-size:12px}
+  .linfo{font-size:15px;margin-top:3px!important}
+  legend{font-size:15px;margin-bottom:2px}
+  .row{gap:5px}
+  .acts{margin-top:6px;gap:8px}
+  .acts button{min-height:34px;padding:2px 12px;font-size:18px}
+  .acts .main{min-height:36px;min-width:130px;font-size:21px}
+  #menu.end>div{padding:8px 12px}
+  #menu.end h1{font-size:40px;margin-bottom:6px}
+  #menu.end p{margin:6px 0;font-size:16px}
+  .final div{padding:3px 6px;font-size:20px}
+  .final .face{width:56px;height:38px}
+  .final b{font-size:32px}
   #menu.strip{padding:calc(max(2px,var(--sat)) + 40px) max(8px,var(--sar)) max(6px,var(--sab)) max(8px,var(--sal))}
   #menu.strip>div{padding:6px 8px;gap:6px;width:min(340px,100%)}
   .strip h2{font-size:20px}

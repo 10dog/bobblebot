@@ -32,6 +32,11 @@ const EMBLEM = {
     <path fill="#efe8d5" d="M4 17L17 4H20V7L7 20H6V19H4Z"/>
     <path fill="#14181c" d="M10 9H14V10H15V14H14V15H10V14H9V10H10Z"/>
     <path fill="#cfa34a" d="M11 10H13V14H11Z"/>`,
+  saloon: (c, d) => `
+    <path fill="${d}" d="M4 10H20V16H4Z"/>
+    <path fill="#cfa34a" d="M4 9H20V10H4ZM4 16H20V17H4Z"/>
+    <path fill="#efe8d5" d="M7 11H11V15H7ZM13 11H17V15H13Z"/>
+    <path fill="${d}" d="M8 12H10V14H8ZM14 12H16V14H14Z"/>`,
   van: (c, d) => `
     <path fill="${d}" d="M4 4H20V8H4ZM4 16H20V19H18V21H15V23H9V21H6V19H4Z"/>
     <path fill="#efe8d5" d="M7 9H17V15H7Z"/>
@@ -42,6 +47,11 @@ const EMBLEM = {
     <path fill="#efe8d5" d="M6 10H9V9H11V8H13V9H15V10H18V12H15V11H13V10H11V11H9V12H6Z"/>
     <path fill="${d}" d="M8 13H16V15H8Z"/>
     <path fill="#cfa34a" d="M11 5H13V7H11Z"/>`,
+  fourby: (c, d) => `
+    <path fill="${d}" d="M4 14H20V19H18V21H15V23H9V21H6V19H4Z"/>
+    <path fill="#efe8d5" d="M9 6H15V7H16V13H15V14H9V13H8V7H9Z"/>
+    <path fill="#14181c" d="M10 7H14V8H15V12H14V13H10V12H9V8H10Z"/>
+    <path fill="#cfa34a" d="M11 9H13V11H11Z"/>`,
   estate: (c, d) => `
     <path fill="${d}" d="M4 4H12V13H4ZM12 13H20V19H18V21H15V23H12Z"/>
     <path fill="#efe8d5" d="M11 6H13V8H15V10H13V12H11V10H9V8H11Z"/>

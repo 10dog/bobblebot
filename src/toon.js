@@ -54,8 +54,8 @@ export function fade(group, o) {
     if (!u.thin) { u.thin = u.solid.clone(); u.thin.onBeforeCompile = u.solid.onBeforeCompile; u.thin.customProgramCacheKey = u.solid.customProgramCacheKey; u.thin.transparent = true; } u.thin.opacity = o; m.material = u.thin; });
 }
 
-export function lamps(scene) {
-  const sky = new THREE.HemisphereLight('#dfe4ff', '#6b6a58', 1.35), sun = new THREE.DirectionalLight('#ffe9c4', 1.75); scene.add(sky, sun, sun.target); return { sky, sun };
+export function lamps(scene, { sky = ['#dfe4ff', '#6b6a58', 1.35], sun = ['#ffe9c4', 1.75] } = {}) {
+  const s = new THREE.HemisphereLight(...sky), d = new THREE.DirectionalLight(...sun); scene.add(s, d, d.target); return { sky: s, sun: d };
 }
 
 let snap = null;

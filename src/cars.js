@@ -5,8 +5,10 @@ import { THREE, PAINT, toon, bake, solid, box, drum, fade, snapshot, renderThumb
 export const CLUBS = {
   beetle: { name: 'Beetle', club: 'Duckpond Beetles', note: 'Slow Sundays, fast corners', c: '#66b5cc', d: '#213f57' },
   hatch: { name: 'Hatch', club: 'Ringroad Hatches', note: 'Loud exhaust, quiet cul-de-sac', c: '#d64536', d: '#591c26' },
+  saloon: { name: 'Saloon', club: 'Bypass Saloons', note: 'Minicab pace, league ambition', c: '#e3dfd3', d: '#39424e' },
   van: { name: 'Van', club: 'Tradesmen Utd', note: 'Back by four, love', c: '#e8a838', d: '#73451c' },
   pickup: { name: 'Pickup', club: 'Farm Track FC', note: 'Mud is a team colour', c: '#a8bf65', d: '#2f4c26' },
+  fourby: { name: '4x4', club: 'Greenlane 4x4s', note: 'Never seen a motorway', c: '#4d78c9', d: '#1c2d54' },
   estate: { name: 'Estate', club: 'Boot Sale Rovers', note: 'Room for the dog and the cup', c: '#b8629e', d: '#452048' },
 };
 
@@ -187,6 +189,52 @@ const MODELS = {
     ],
   }),
 
+  // Classic 80s boxy 4-door saloon: long bonnet, crisp mid cabin, flat rear boot with lip and pinstripe.
+  saloon: (c, d) => ({
+    axF: 10.8, axR: -10.6, halfW: 7.2, fx: 17.2, rx: -17.2,
+    lid: [[6.8, 8.8], [16.8, 7.6], 11.8],
+    bumper: CHROME,
+    parts: [
+      lower(c, [[-16.8, 3.2], [16.8, 3.2], [17.2, 7.6], [6.6, 8.9], [-9.2, 8.9], [-17.0, 8.4]], 14.4),
+      ...cabin(c, [-9.2, -6.4, 2.2, 6.8], 8.8, 14.3, 13.6, .14, [[-7.0, -5.8, -1.8, -1.8], [-.7, -.7, 1.4, 5.2]]),
+      // Dark rub strip + team-dark pinstripe + subtle boot lip
+      part(box(33.4, 1.0, 14.7), TRIM, [0, 5.6, 0]),
+      part(box(33.4, .5, 14.75), d, [0, 6.7, 0]),
+      part(box(1.5, .75, 13.2), d, [-16.1, 8.95, 0]),
+      part(box(8.8, .3, 2.0), d, [-2.0, 14.35, 0]),
+      ...lights(16.9, -16.9, 6.5, 6.9, 7.2),
+      ...underbody(34, 7.2, 10.8, -10.6),
+    ],
+  }),
+
+  // Boxy classic 4x4 off-roader: high stance, chunky wheel arches, cream roof cap, bullbar, centered rear spare tyre.
+  fourby: (c, d) => ({
+    axF: 10.6, axR: -9.8, halfW: 7.3, fx: 16.4, rx: -15.6,
+    lid: [[5.4, 9.8], [15.6, 9.0], 11.6],
+    bumper: TRIM,
+    parts: [
+      lower(c, [[-15.2, 4.0], [15.6, 4.0], [16.0, 9.0], [5.2, 9.9], [-15.2, 9.9]], 14.6, .03, 4.0, 9.9),
+      ...cabin(c, [-14.8, -13.6, 2.2, 5.4], 9.8, 16.8, 14.0, .09, [[-13.0, -12.4, -7.2, -7.2], [-6.0, -6.0, 1.4, 4.2]]),
+      // Classic cream roof cap + slim roof rack rails
+      part(box(16.2, .7, 12.9), CREAM, [-5.6, 17.0, 0]),
+      ...twin(box(14.8, .65, .65), TRIM, [-5.8, 17.6, 5.2]),
+      // Chunky black wheel arch flares + lower sill
+      ...twin(box(7.8, 2.6, 1.2), TRIM, [10.6, 5.0, 7.05]),
+      ...twin(box(7.8, 2.6, 1.2), TRIM, [-9.8, 5.0, 7.05]),
+      part(box(30.6, 1.3, 14.85), d, [.2, 5.2, 0]),
+      // Front bullbar + round off-road lamps
+      ...twin(box(1.1, 4.4, .9), TRIM, [16.7, 6.6, 4.4]),
+      part(box(1.0, .9, 9.8), TRIM, [16.7, 8.2, 0]),
+      ...twin(drum(1.3, 1.2, 10), LAMP, [15.8, 7.5, 5.2], [0, 0, PI / 2]),
+      ...twin(box(.9, 2.2, 2.2), RED, [-15.2, 7.4, 5.3]),
+      // Centered rear-mounted spare tyre with metallic hub
+      part(drum(3.4, 2.2, 14), TYRE, [-16.3, 9.4, 0], [0, 0, PI / 2]),
+      part(drum(1.8, 2.4, 10), RIM, [-16.3, 9.4, 0], [0, 0, PI / 2]),
+      part(drum(.7, 2.5, 8), TRIM, [-16.3, 9.4, 0], [0, 0, PI / 2]),
+      ...underbody(31, 7.3, 10.6, -9.8),
+    ],
+  }),
+
   // Longest, lowest sleek 80s estate wagon: long bonnet, stretched 3-window greenhouse, woodgrain side panels, roof rails.
   estate: (c, d) => ({
     axF: 11.6, axR: -11.2, halfW: 7.2, fx: 18.2, rx: -18.2,
@@ -280,7 +328,7 @@ export function makeCar(kind, color, dark) {
     return m;
   }));
   pivot.scale.setScalar(1.07);
-  g.userData = { shapes: G, shell, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 9, tum: 0, phase: '', burst: 0, since: 9, next: 1.2 + Math.random() * 3.5, wasPow: 0, puffs: [], drops: [] };
+  g.userData = { shapes: G, shell, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 20, rpm: .82 + Math.random() * .36, tum: 0, phase: '', burst: 0, since: 9, next: 1.2 + Math.random() * 3.5, wasPow: 0, puffs: [], drops: [] };
   return g;
 }
 
@@ -328,26 +376,27 @@ export function updateCar(g, s, dt) {
   for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { u.sv += (-560 * u.sq - 13 * u.sv) * h; u.sq += u.sv * h; }
   pivot.scale.set(1.07 * (1 - u.sq * u.sx), 1.07 * (1 + u.sq * .55), 1.07 * (1 - u.sq * u.sz));
 
-  // Engine idle rumble and harder revving when aiming a shot.
-  const pow = s.power || 0;
-  const rev = s.calm || s.air ? 0 : (parked ? .26 + pow * .42 : .28 * go) * k;
-  const hum = Math.sin(u.t * (38 + pow * 22)) * rev;
+  // Engine idle rumble (varied per car) and stronger rev + wheelspin during launch countdown.
+  const pow = s.power || 0, revving = s.phase === 'show' && pow > .04;
+  const rev = s.calm || s.air ? 0 : (revving ? .32 + pow * .48 : parked ? .14 + pow * .24 : .26 * go) * k;
+  const beat = u.t * (30 * u.rpm + (revving ? 24 : 14) * pow);
+  const hum = (Math.sin(beat) * .65 + Math.sin(beat * 1.63) * .35) * rev;
   u.steer += ((s.steer || 0) - u.steer) * Math.min(1, dt * 14);
   body.position.set(s.arm * 2.2, REST - MID + hum, 0);
-  body.rotation.set(lr * .3 + tr + (s.roll || 0) * .22 + Math.sin(u.t * 29) * rev * .045, 0, -(lf * .3 + tf));
-  const roll = Math.min(s.speed / WHEEL, 26) * dt * (s.fwd ?? 1);
-  u.wheels.forEach((w, i) => { w.rotation.z = (w.rotation.z - roll) % (2 * PI); if (i >= 2) w.rotation.y = -u.steer; });
+  body.rotation.set(lr * .3 + tr + (s.roll || 0) * .22 + Math.sin(beat * .77) * rev * .045, 0, -(lf * .3 + tf));
+  const spin = revving && !s.calm ? pow * 20 * dt : Math.min(s.speed / WHEEL, 26) * dt * (s.fwd ?? 1);
+  u.wheels.forEach((w, i) => { w.rotation.z = (w.rotation.z - spin) % (2 * PI); if (i >= 2) w.rotation.y = -u.steer; });
 
-  const w = u.wear, rattle = s.calm ? 0 : Math.sin(u.t * 33) * .05 * go, f = w < .15 ? 0 : w < .4 ? .55 : 1, b = w < .4 ? 0 : w < .7 ? .4 : 1;
+  const w = u.wear, rattle = s.calm ? 0 : Math.sin(u.t * 33 * u.rpm) * .05 * go, f = w < .15 ? 0 : w < .4 ? .55 : 1, b = w < .4 ? 0 : w < .7 ? .4 : 1;
   u.front.rotation.set(f * (.18 + rattle), f * .16, 0); u.rear.rotation.set(b * (.2 + rattle), -b * .16, 0); u.lid.rotation.z = u.slope + (w < .4 ? 0 : (w < .7 ? .16 : .36) + rattle);
 
-  // Exhaust: launch burst, rev puff when pulling an aim, and occasional idle cough while parked.
-  if (s.phase !== u.phase) { if (s.phase === 'play') { u.burst = 3; u.since = 0; } u.phase = s.phase; }
+  // Exhaust: launch burst, rev puff on countdown or pulling an aim, and occasional idle cough while parked.
+  if (s.phase !== u.phase) { if (s.phase === 'play') { u.burst = 3; u.since = 0; } if (s.phase === 'show' && pow > .04 && !s.calm) puff(g, s.yaw, 2.8 + pow * .8, 22); u.phase = s.phase; }
   u.since += dt; if (u.since > .4) u.burst = 0;
   if (!s.calm) {
     if (u.burst && s.speed > 200 && u.since > (3 - u.burst) * .06) { u.burst--; puff(g, s.yaw, 3.6, 36); }
-    if (parked && pow > .15 && u.wasPow <= .15) puff(g, s.yaw, 2.8, 16);
-    if (parked && (u.next -= dt * (1 + pow * 1.4)) < 0) { u.next = 2.6 + Math.random() * 4.0; puff(g, s.yaw, 2.3 + pow * .9, 10 + pow * 10); }
+    if (parked && pow > .15 && u.wasPow <= .15) puff(g, s.yaw, 2.6, 15);
+    if (parked && (u.next -= dt * (1 + pow * 1.2 + (revving ? 2.5 : 0))) < 0) { u.next = 2.8 + Math.random() * 4.4; puff(g, s.yaw, 2.1 + pow * .9, 9 + pow * 10); }
   }
   u.wasPow = pow;
   drift(u, dt); settle(u, dt);
