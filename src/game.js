@@ -93,7 +93,7 @@ function start() {
   names = [label(0), label(1)];
   atk = Math.random() < .5 ? 0 : 1;
   m = new Match(set.mode, Math.random() * 2 ** 32);
-  listen(); wear = []; stage.cast(kinds, SIDES); stage.wipe(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
+  listen(); repair(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
   pickForms(friend() ? 0 : s);
 }
 
@@ -106,7 +106,7 @@ function startOnline(msg) {
   myCars = meEntry ? meEntry.cars : [0, 1, 2, 3];
   atk = msg.atk;
   m = new Match(msg.mode, msg.seed);
-  listen(); wear = []; stage.cast(kinds, SIDES); stage.wipe(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
+  listen(); repair(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
   oppFormReady = false; oppReady = false; myLocked = false;
   // Host submits CPU formation automatically when one side is CPU.
   const bs = botSide();
@@ -116,6 +116,8 @@ function startOnline(msg) {
   else { phase = 'wait_form'; close(); hud(); }
 }
 
+// Fresh cars and a clean pitch: for a new match and after every goal.
+function repair() { wear = []; stage.cast(kinds, SIDES); stage.wipe(); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
 function fresh() { bits = []; tape = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 })); }
 
@@ -212,6 +214,7 @@ function over() {
   const next = () => {
     if (r === 'end') return ended();
     if (goal !== null) {
+      repair();
       if (online()) {
         const bs = botSide();
         if (bs >= 0 && net.isHost) net.send({ type: 'form', side: bs, form: choose(formsFor(bs))[0] });

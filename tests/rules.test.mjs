@@ -246,14 +246,34 @@ test('Move Ball and Move Player never land on a placed piece', () => {
   }
 });
 
-test('Block is a square about one robot wide, and solid', () => {
+test('Block is a square a little smaller than a robot, and solid', () => {
   const { hx, hy } = PIECE.block;
   assert.equal(hx, hy);
-  assert.ok(Math.abs(hx * 2 - TUNE.bobble.r * 2) < 4);
+  assert.ok(hx < TUNE.bobble.r && hx > TUNE.bobble.r * .75);
   const m = lab(), b = m.bobbles[0];
   m.fields.push({ kind: 'block', x: 0, y: 110, a: 0, team: 0 });
   Object.assign(b, { x: -100, y: 110, vx: 600 });
   for (let i = 0; i < 200; i++) { m.step(); assert.ok(b.x <= -hx - b.r + .01); }
+});
+
+test('Ramp never speeds anything up, from any side or angle', () => {
+  const energy = b => (b.vx ** 2 + b.vy ** 2 + b.vz ** 2) / 2 + TUNE.grav * b.z;
+  for (const ball of [true, false]) for (const v of [80, 200, 400, 600, 950]) for (let turn = 0; turn < 24; turn++) for (const side of [-14, 0, 14]) {
+    const m = lab(), b = ball ? m.ball : m.bobbles[0], a = turn * Math.PI / 12, c = Math.cos(a), s = Math.sin(a);
+    m.bobbles.forEach((o, i) => { o.x = -300; o.y = -150 + i * 40; });
+    if (!ball) Object.assign(m.ball, { x: 300, y: 150 });
+    m.fields.push({ kind: 'ramp', x: 0, y: 0, a: 0, team: 0 });
+    Object.assign(b, { x: -c * 70 - s * side, y: -s * 70 + c * side, vx: c * v, vy: s * v });
+    let was = energy(b);
+    for (let i = 0; i < 60; i++) { m.step(); if (Math.abs(b.x) > 200 || Math.abs(b.y) > 180) break; const now = energy(b); assert.ok(now <= was * 1.03 + 60, `${ball} ${v} ${turn} ${side}: ${was} to ${now}`); was = Math.min(was, now); assert.ok(Math.hypot(b.vx, b.vy) <= v + 1, `faster: ${ball} ${v} ${turn} ${side}`); }
+  }
+});
+
+test('Ramp carries a fast ball up and over, and a slow one rolls back down', () => {
+  const run = v => { const m = lab(), b = m.ball; m.bobbles.forEach((o, i) => { o.x = -300; o.y = -150 + i * 40; }); m.fields.push({ kind: 'ramp', x: 0, y: 0, a: 0, team: 0 }); Object.assign(b, { x: -60, y: 0, vx: v }); let high = 0; for (let i = 0; i < 240; i++) { m.step(); high = Math.max(high, b.z); } return { x: b.x, high }; };
+  const fast = run(400), slow = run(110);
+  assert.ok(fast.x > 60 && fast.high > PIECE.ramp.h, JSON.stringify(fast));
+  assert.ok(slow.x < -23 && slow.high < PIECE.ramp.h, JSON.stringify(slow));
 });
 
 test('the bot sends away an opponent on the ball near its goal, and thinks without a Worker', async () => {

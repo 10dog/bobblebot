@@ -47,7 +47,7 @@ const build = {
       [{ geo: slab([[-hx, 0], [hx, 0], [hx, top]], hy * 2 - 6), color: C.steel, at: [0, 0, 3 - hy] },
         { geo: cheek, color: C.dark, at: [0, 0, -hy] }, { geo: cheek, color: C.dark, at: [0, 0, hy - 3] }],
       [{ geo: box(long - 5, .8, hy * 2 - 10), color: C.cream, at: up(0), rot: [0, 0, tilt] },
-        ...[-17, 0, 17].map(s => ({ geo: flat(chevron(hy - 5, 8, 9), .9), color: C.red, at: up(s), rot: [0, 0, tilt] })),
+        ...[-.6, 0, .6].map(n => n * hx).map(s => ({ geo: flat(chevron(hy - 5, 8, 9), .9), color: C.red, at: up(s), rot: [0, 0, tilt] })),
         { geo: box(1, h * .5, hy * 1.4), color: C.dark, at: [hx, h * .45, 0] }],
     ];
   },

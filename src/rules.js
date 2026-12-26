@@ -58,8 +58,8 @@ export const POWERS = {
 export const PIECE = {
   boost: { r: 24 },
   goo: { r: 27 },
-  ramp: { hx: 28, hy: 24, r: 30, h: 22 },
-  block: { hx: 18, hy: 18, r: 26, h: 32 },
+  ramp: { hx: 23, hy: 19, r: 25, h: 18 },
+  block: { hx: 15, hy: 15, r: 22, h: 27 },
 };
 
 export const HALF = Math.SQRT1_2;
@@ -187,13 +187,20 @@ export class Match {
       else if (f.kind === 'goo' && b.z < 4 && Math.hypot(dx, dy) < p.r + b.r * .4) { if (Math.hypot(b.vx, b.vy) > 20) this.say?.('goo', b); b.vx = b.vy = b.vz = 0; if (b.ball) b.spin = 0; }
     }
   }
-  // Ramps and Blocks: turned rectangles you bounce off, unless you run up a ramp the right way.
+  // A ramp is a plain slope. Whatever is on it follows the surface, so it only ever trades speed for height.
+  climb(b, p, c, s, top) {
+    const e = b.vx ** 2 + b.vy ** 2 + b.vz ** 2, pay = e ? Math.sqrt(Math.max(0, 1 - 2 * TUNE.grav * Math.max(0, top - b.z - .05) / e)) : 0; b.z = top; b.vx *= pay; b.vy *= pay; b.vz *= pay;
+    const on = b.vx * c + b.vy * s, k = p.h / (p.hx * 2), len = Math.hypot(1, k), into = b.vz - on * k; if (into >= 0) return;
+    if (on > 120 && b.skip <= 0) { b.skip = .35; this.say?.('ramp', b); }
+    const along = (on + b.vz * k) / len, flat = along / len - on; b.vx += c * flat; b.vy += s * flat; b.vz = along * k / len;
+  }
+  // Ramps and Blocks: turned rectangles you bounce off, except up the low end of a ramp.
   solid(b) {
     for (const f of this.fields) {
-      const p = PIECE[f.kind]; if (!p.hx || b.z > p.h || b.skip > 0) continue;
+      const p = PIECE[f.kind]; if (!p.hx || b.z > p.h) continue;
       const dx = b.x - f.x, dy = b.y - f.y, c = Math.cos(f.a), s = Math.sin(f.a), lx = dx * c + dy * s, ly = -dx * s + dy * c, qx = clamp(lx, -p.hx, p.hx), qy = clamp(ly, -p.hy, p.hy); let ox = lx - qx, oy = ly - qy, d = Math.hypot(ox, oy); if (d >= b.r) continue;
-      const v = Math.hypot(b.vx, b.vy), on = b.vx * c + b.vy * s;
-      if (f.kind === 'ramp' && lx < 0 && on > 40 && on > v * .5) { b.vz = Math.min(230, 70 + v * .38); b.z = 1; b.skip = .35; this.say?.('ramp', b); continue; }
+      const v = Math.hypot(b.vx, b.vy);
+      if (f.kind === 'ramp') { const top = (qx + p.hx) / (p.hx * 2) * p.h; if (b.z > top) continue; if (top - b.z < 8) { if (d < .01) this.climb(b, p, c, s, top); continue; } }
       if (d < .01) { const px = p.hx - Math.abs(lx), py = p.hy - Math.abs(ly); if (px < py) { ox = Math.sign(lx) || 1; oy = 0; d = -px; } else { ox = 0; oy = Math.sign(ly) || 1; d = -py; } } else { ox /= d; oy /= d; }
       this.bounce(b, ox * c - oy * s, ox * s + oy * c, ease(b.r - d, v), q => q * .85);
     }

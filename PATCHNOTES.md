@@ -1,5 +1,11 @@
 # Patch Notes
 
+## 2026-12-26 — Ramp, block and repairs
+- Ramp is now a plain slope: it never adds speed, and has no lip. Slow cars and balls roll back down.
+- Ramp and Block are both about 17% smaller.
+- Cars and pitch are repaired after every goal: damage and tyre marks are cleared.
+- Reason: Ramp was booting the ball away, and wear carried over between goals.
+
 ## 2026-12-25 (0e6e642) — Goal replays
 - Goal replays now only show the scoring turn, cut cleanly after the goal board, and play forward at normal speed with brief slow-mo at the goal line.
 - Reason: Replays were pulling in footage from the previous turn and snapping backwards without a cut.
