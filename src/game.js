@@ -35,6 +35,7 @@ const botSide = () => {
   if (online()) return netSeats[0].length === 0 ? 0 : netSeats[1].length === 0 ? 1 : -1;
   return friend() ? -1 : 1 - (offSeat >= 0 ? offSeat : set.seat);
 };
+const MINE = '#ffd84a', isMine = b => online() && b.team === mySide() && myCars.includes(b.i);
 const canControl = b => b && b.team === who && (online() ? myCars.includes(b.i) : true);
 const friend = () => !online() && set.foe === 'friend';
 const T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; };
@@ -107,7 +108,7 @@ function startOnline(msg) {
   atk = msg.atk;
   m = new Match(msg.mode, msg.seed);
   listen(); repair(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
-  oppFormReady = false; oppReady = false; myLocked = false;
+  oppFormReady = false; oppReady = false; myLocked = false; matePlans = {}; sentAim = '';
   // Host submits CPU formation automatically when one side is CPU.
   const bs = botSide();
   if (bs >= 0 && net.isHost) net.send({ type: 'form', side: bs, form: choose(formsFor(bs))[0] });
@@ -154,12 +155,26 @@ function kickoffPlay() {
   newTurn();
 }
 
+// Teammates' arrows online. One can arrive before this side has finished its turn, so each is kept with its turn number.
+let matePlans = {}, sentAim = '';
+function showMates() {
+  for (const p of netSeats[mySide()] || []) {
+    const got = matePlans[p.id]; if (p.id === net.id || got?.turn !== m.turn) continue;
+    for (const i of p.cars) { const v = got.plan?.[i]; plans[mySide()][i] = Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? v : undefined; }
+  }
+}
+function sendAim() {
+  if (!online() || phase !== 'plan' || drag || undo || (netSeats[mySide()]?.length || 0) < 2) return;
+  const plan = [0, 1, 2, 3].map(i => myCars.includes(i) && plans[mySide()][i] || null), now = m.turn + JSON.stringify(plan);
+  if (now !== sentAim) { sentAim = now; net.send({ type: 'aim', turn: m.turn, plan }); }
+}
+
 function newTurn() {
   debugReset(); m.startTurn(); stage.heal(.08);
   const mine = mySide();
   plans = [[], []];
   if (!friend()) plans[mine] = pre;
-  pre = [];
+  pre = []; if (online()) showMates();
   oppReady = false; myLocked = false;
   if (m.fresh) { boxAge = 0; snd.tone(900, 300, .12, .4, 'triangle'); }
   const bs = botSide();
@@ -281,7 +296,8 @@ function onNet(msg) {
     }
     return;
   }
-  if (msg.type === 'player_ready') { oppReady = true; hud(); return; }
+  if (msg.type === 'mate_plan') { matePlans[msg.id] = msg; if (m && (phase === 'plan' || phase === 'wait_net')) showMates(); return; }
+  if (msg.type === 'player_ready') { if (msg.side !== mySide()) oppReady = true; hud(); return; }
   if (msg.type === 'need_bot') {
     thinkAsync(m, msg.side, netBot).then(plan => net.send({ type: 'bot_plan', turn: msg.turn, plan: plan.map(p => p || null) }));
     return;
@@ -501,7 +517,7 @@ function hud() {
   else if (online() && phase === 'form' && oppFormReady) msg = 'Opponent is lined up — pick your formation';
   else if (online() && on && oppReady) msg = 'Opponent is ready!';
   else if (on && placing && m.hand[who]) { const k = m.hand[who], p = POWERS[k]; msg = p.use === 'bobble' ? (k === 'moveplayer' ? `Tap any car for ${p.name}` : `Tap one of your cars for ${p.name}`) : p.aim ? `Drag on the pitch to place & aim ${p.name}` : `Tap the pitch to place ${p.name}`; }
-  else if (on && m.turn <= 1 && aimed === 0) msg = set.aim === 'click' ? 'Tap a car, then tap where to aim it (up to 4)' : 'Drag any of your 4 cars to aim, then tap Ready';
+  else if (on && m.turn <= 1 && aimed === 0) msg = set.aim === 'click' ? `Tap a car, then tap where to aim it (up to ${online() ? myCars.length : 4})` : `Drag any of your ${online() ? myCars.length : 4} cars to aim, then tap Ready`;
   h.textContent = msg; h.hidden = !msg;
 }
 function ticks() { const on = phase === 'plan', n = on ? Math.max(0, Math.ceil(left)) : 0, c = $('#clock'); c.textContent = on ? n : ''; c.className = on && n <= 5 ? 'low' : ''; }
@@ -609,7 +625,7 @@ function draw() {
     stage.sync(m, looks, men.length, T, { dt: frameDt, clock, calm, pops, boxAge });
     if (m && phase !== 'replay') {
       const beat = calm ? 0 : Math.sin(clock * 8) * 1.5; for (const y of [-BOX_Y, BOX_Y]) stage.ring(0, y, 19, '#ebede9', 2, 12, .7);
-      for (const b of men) { const mine = canControl(b), unAimed = phase === 'plan' && mine && !plans[who][b.i]; stage.ring(b.x, b.y, b.r + 6, T(b.team).c, unAimed ? 3.5 : 2.2, 0, unAimed ? .95 : mine ? .75 : .45); }
+      for (const b of men) { const mine = canControl(b), unAimed = phase === 'plan' && mine && !plans[who][b.i]; stage.ring(b.x, b.y, b.r + 6, T(b.team).c, unAimed ? 3.5 : 2.2, 0, unAimed ? .95 : mine ? .75 : .45); if (isMine(b)) { stage.ring(b.x, b.y, b.r + 10, MINE, 4); stage.pin(b.x, b.y, b.z + 44 + beat, MINE); } }
       if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5);
       if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = b.team === who && (sel === b || k && POWERS[k].use === 'bobble') || k === 'moveplayer'; if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
       if (canPre() && sel) stage.ring(sel.x, sel.y, sel.r + 11 + beat, '#efe8d5', 3);
@@ -643,6 +659,7 @@ function tick(dt) {
   if (phase === 'menu' && idleCars.length && !$('#menu').hidden && $('#menu').className === 'lobby') {
     for (const item of idleCars) if (item.c.isConnected) item.p.tick(item.c, dt, calm);
   }
+  sendAim();
   if (phase === 'plan') { const a = Math.ceil(left); if (!DBG.freeze && !portraitLock()) left -= dt; if (Math.ceil(left) !== a) { ticks(); if (left < 5) snd.tone(880, 880, .12, .05, 'square'); } if (left <= 0) lock(); }
   const live = () => phase === 'play' || phase === 'rest' && m.scored !== null;
   if (live()) {

@@ -59,6 +59,11 @@ export function leaveRoom(client) {
   broadcast(r, roomView(r));
 }
 
+// Shows a player's arrows to teammates only. The other side never gets them before launch.
+function showMates(r, client, turn, plan) {
+  for (const c of sidePlayers(r, client.seat)) if (c !== client) c.ws.send({ type: 'mate_plan', id: client.id, turn, plan });
+}
+
 function tryLaunch(r) {
   const seated = seatedPlayers(r);
   if (!seated.every(c => r.plans.has(c.id))) return;
@@ -224,11 +229,17 @@ export function handleMsg(client, msg) {
     return;
   }
 
+  if (type === 'aim' && r.phase === 'match' && (client.seat === 0 || client.seat === 1)) {
+    showMates(r, client, Number(msg.turn || 0), Array.isArray(msg.plan) ? msg.plan.slice(0, 4) : []);
+    return;
+  }
+
   if (type === 'plan' && r.phase === 'match' && (client.seat === 0 || client.seat === 1)) {
     const turn = Number(msg.turn || 0);
     if (turn > r.planTurn) { r.planTurn = turn; r.plans = new Map(); r.botPlan = null; }
     if (turn < r.planTurn) return;
     r.plans.set(client.id, Array.isArray(msg.plan) ? msg.plan : []);
+    showMates(r, client, turn, r.plans.get(client.id));
     broadcast(r, { type: 'player_ready', id: client.id, name: client.name, side: client.seat, turn }, client.id);
     tryLaunch(r);
     return;

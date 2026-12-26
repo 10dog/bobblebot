@@ -1,5 +1,10 @@
 # Patch Notes
 
+## 2026-12-26 — Clearer online teams
+- Online, your own cars have a yellow ring and pointer.
+- Your teammate's arrows show as soon as they place them. Opponents still can't see them.
+- Reason: It was hard to tell your cars from your teammate's.
+
 ## 2026-12-26 — Ramp, block and repairs
 - Ramp is now a plain slope: it never adds speed, and has no lip. Slow cars and balls roll back down.
 - Ramp and Block are both about 17% smaller.

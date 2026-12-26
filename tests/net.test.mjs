@@ -83,6 +83,11 @@ test('multiplayer room supports 1v1 and 2vCPU co-op with bench seats', async () 
     assert.deepEqual(k1.forms, ['forward', 'zone']);
     assert.deepEqual(k2.forms, ['forward', 'zone']);
 
+    // Placed arrows show for the teammate before anyone locks in
+    p1.send({ type: 'aim', turn: 1, plan: [[.5, 0], null, null, null] });
+    const mate = await p2.next(m => m.type === 'mate_plan');
+    assert.deepEqual([mate.turn, mate.plan], [1, [[.5, 0], null, null, null]]);
+
     // Turn 1: p1 submits cars 0-1, p2 submits cars 2-3 -> server asks host for bot_plan -> merged launch
     p1.send({ type: 'plan', turn: 1, plan: [[.5, 0], [.4, .1], null, null] });
     p2.send({ type: 'plan', turn: 1, plan: [null, null, [.3, -.1], [.2, 0]] });

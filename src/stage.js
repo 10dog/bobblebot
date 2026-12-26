@@ -263,6 +263,11 @@ export class Stage {
     const k = this.mobile ? 1.25 : 1, [bs, bh, s, h] = d.children, neck = Math.max(from + 2, to - 15 * k), len = neck - from; d.position.set(x, 0, y); d.rotation.y = -ang; s.position.x = from; s.scale.set(len + 1, 1, 9 * k); bs.position.x = from - 2; bs.scale.set(len + 3, 1, 13 * k); h.position.x = neck; h.scale.set(16 * k, 1, 25 * k); bh.position.x = neck - 2; bh.scale.set(22 * k, 1, 34 * k);
     s.material.color.set(c); h.material.color.set(c); s.material.map.repeat.x = len / 16; s.material.map.offset.x = -clock * 2.2 % 1;
   }
+  // A pointer floating over a car, drawn on the overlay so nothing hides it.
+  pin(x, y, z, c) {
+    const [px, py] = P(x, y, z), [ax] = P(x - 9, y, z), [bx, by] = P(x + 9, y, z), s = Math.max(6, Math.hypot(bx - ax, by - P(x - 9, y, z)[1]) / 2), g = this.g;
+    g.beginPath(); g.moveTo(px - s, py - s); g.lineTo(px + s, py - s); g.lineTo(px, py + s * .7); g.closePath(); g.lineJoin = 'round'; g.lineWidth = Math.max(3, s * .5); g.strokeStyle = INK; g.stroke(); g.fillStyle = c; g.fill();
+  }
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 
   draw({ shake = 0, flash = 0, spots, clock, hype, dt = 0 }) {
